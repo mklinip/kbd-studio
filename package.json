@@ -1,0 +1,86 @@
+{
+  "name": "mg63-studio",
+  "version": "1.0.0",
+  "description": "MG63 Studio — 极简 MG63 磁轴键盘调试客户端（离线，无登录/无更新/无联网）",
+  "main": "src/main/main.js",
+  "author": {
+    "name": "MG63 Studio",
+    "email": "mg63.studio@example.com"
+  },
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux rpm",
+    "dist:win": "electron-builder --win nsis portable",
+    "dist": "electron-builder --linux rpm --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "cn.mg63.studio",
+    "productName": "MG63 Studio",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "!**/node_modules/*/{CHANGELOG.md,README.md,readme.md}",
+      "!**/*.map"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "icon": "assets/icon.png",
+      "synopsis": "MG63 磁轴键盘离线调试工具",
+      "description": "纯本地 MG63 磁轴键盘调试客户端，基于 WebHID，无登录、无更新、无联网。",
+      "artifactName": "mg63-studio-${version}-${arch}.${ext}",
+      "maintainer": "MG63 Studio <mg63.studio@example.com>",
+      "vendor": "MG63 Studio"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "mg63-studio-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "mg63-studio-setup-${version}.${ext}"
+    }
+  },
+  "files": [
+    "src/**/*",
+    "assets/**/*"
+  ],
+  "homepage": "https://github.com/aryunm/mg63-studio",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aryunm/mg63-studio.git"
+  }
+}

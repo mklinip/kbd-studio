@@ -1,0 +1,371 @@
+/**
+ * MG63 Studio — 渲染进程
+ */
+import {
+  MG63Device, EVT, DEVICE,
+  HIGHER, SOCD_MODE, CONN_MODE, CHARGE_STATE, REPORT_RATE, PROFILE, OS_MODE,
+  frame, u16, higherDKS, higherMPT, higherMT, higherTGL, higherEND, higherSOCD, higherNONE,
+} from '../shared/mg63.js';
+
+const $ = (id) => document.getElementById(id);
+const api = window.mg63Studio;
+
+const dev = new MG63Device();
+
+// ---------------------------------------------------------------------------
+// Toast
+// ---------------------------------------------------------------------------
+function toast(msg, type = 'info', ms = 2600) {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  $('toasts').appendChild(el);
+  setTimeout(() => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 240);
+  }, ms);
+}
+
+// ---------------------------------------------------------------------------
+// 日志
+// ---------------------------------------------------------------------------
+const hex = (b) => Array.from(b, (v) => v.toString(16).padStart(2, '0')).join(' ');
+
+function logLine(kind, text) {
+  const box = $('log');
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  const row = document.createElement('div');
+  row.className = `log-line ${kind}`;
+  row.innerHTML = `<span class="t">${t}</span><span class="m"></span>`;
+  row.querySelector('.m').textContent = text;
+  box.appendChild(row);
+  while (box.childElementCount > 400) box.firstElementChild.remove();
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// ---------------------------------------------------------------------------
+// 窗口控制
+// ---------------------------------------------------------------------------
+$('btn-min').onclick = () => api?.win.minimize();
+$('btn-max').onclick = () => api?.win.maximize();
+$('btn-close').onclick = () => api?.win.close();
+
+// ---------------------------------------------------------------------------
+// 导航
+// ---------------------------------------------------------------------------
+document.querySelectorAll('.nav li').forEach((li) => {
+  li.onclick = () => {
+    document.querySelectorAll('.nav li').forEach((x) => x.classList.remove('active'));
+    document.querySelectorAll('.view').forEach((x) => x.classList.remove('active'));
+    li.classList.add('active');
+    $(`view-${li.dataset.view}`).classList.add('active');
+  };
+});
+
+// ---------------------------------------------------------------------------
+// 连接状态
+// ---------------------------------------------------------------------------
+function setConnected(on, info) {
+  $('dev-dot').classList.toggle('on', on);
+  $('dev-name').textContent = on ? (info?.productName || DEVICE.NAME) : '未连接';
+  $('dev-sub').textContent = on
+    ? `VID 0x${(info?.vendorId ?? DEVICE.VID).toString(16)} · PID 0x${(info?.productId ?? DEVICE.PID).toString(16)}`
+    : '点击下方按钮连接 MG63';
+  $('btn-connect').disabled = on;
+  $('btn-connect').innerHTML = on ? '<span class="ic">✓</span> 已连接' : '<span class="ic">＋</span> 连接设备';
+  if (on) {
+    $('i-name').textContent = info?.productName || DEVICE.NAME;
+    $('i-vid').textContent = `0x${(info?.vendorId ?? 0).toString(16).padStart(4, '0')} : 0x${(info?.productId ?? 0).toString(16).padStart(4, '0')}`;
+  } else {
+    ['i-board', 'i-app', 'i-pcb', 'i-sn', 'i-axis', 'i-feat', 'ver-proto', 'ver-fw', 'battery-text', 'charge-state', 'conn-state', 'conn-mode'].forEach((k) => {
+      const el = $(k);
+      if (el) el.textContent = '—';
+    });
+    $('battery-fill').style.width = '0%';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 设备信息刷新
+// ---------------------------------------------------------------------------
+async function refreshAll() {
+  if (!dev.isConnected) return;
+  await Promise.allSettled([
+    loadProtocol(),
+    loadInfo(),
+    loadFeature(),
+    loadThreeMode(),
+  ]);
+}
+
+async function loadProtocol() {
+  try {
+    const p = await dev.protocol();
+    if (!p) return;
+    $('ver-proto').textContent = `v${p.mainVersion}.${p.subVersion}`;
+    logLine('info', `协议版本 ${p.mainVersion}.${p.subVersion} · 硬件 ${p.hardwareVersion} · 软件 ${p.softwareVersion}`);
+  } catch (e) { logLine('err', `读协议失败: ${e.message}`); }
+}
+
+async function loadInfo() {
+  try {
+    const i = await dev.info();
+    if (!i) return;
+    $('i-board').textContent = `0x${i.boardId.toString(16).toUpperCase().padStart(8, '0')}`;
+    $('i-app').textContent = i.appVersion || '—';
+    $('i-pcb').textContent = i.pcbVersion || '—';
+    $('i-sn').textContent = i.sn || '—';
+    $('ver-fw').textContent = i.appVersion || '—';
+    logLine('info', `设备信息 board=0x${i.boardId.toString(16)} app=${i.appVersion} pcb=${i.pcbVersion} sn=${i.sn}`);
+  } catch (e) { logLine('err', `读设备信息失败: ${e.message}`); }
+}
+
+async function loadFeature() {
+  try {
+    const f = await dev.feature();
+    if (!f) return;
+    const axes = Object.entries(f.axis).filter(([, v]) => v).map(([k]) => k);
+    const feat = Object.entries(f.extended).filter(([, v]) => v).map(([k]) => k);
+    $('i-axis').textContent = axes.join(' / ') || '—';
+    $('i-feat').textContent = feat.join(' / ') || '—';
+    logLine('info', `特性 axis=[${axes}] conn=${JSON.stringify(f.connection)} ext=[${feat}]`);
+  } catch (e) { logLine('err', `读特性失败: ${e.message}`); }
+}
+
+async function loadThreeMode() {
+  try {
+    const t = await dev.threeMode();
+    if (!t) { toast('读取三模信息超时', 'warn'); return; }
+
+    const pct = Math.max(0, Math.min(100, t.battery));
+    const fill = $('battery-fill');
+    fill.style.width = pct + '%';
+    fill.className = 'battery-fill' + (pct <= 20 ? ' low' : pct <= 50 ? ' mid' : '');
+    $('battery-text').textContent = pct + '%';
+
+    $('conn-mode').textContent = t.modeName;
+    $('conn-state').textContent = t.modeName;
+    $('charge-state').textContent = t.chargeName;
+
+    logLine('info', `三模: mode=${t.mode}(${t.modeName}) charge=${t.charge}(${t.chargeName}) battery=${t.battery}%`);
+  } catch (e) { logLine('err', `读三模失败: ${e.message}`); }
+}
+
+// ---------------------------------------------------------------------------
+// 连接 / 重连
+// ---------------------------------------------------------------------------
+$('btn-connect').onclick = async () => {
+  try {
+    const info = await dev.connect();
+    setConnected(true, info);
+    toast('设备已连接', 'ok');
+    logLine('info', `已连接 ${info.productName} 0x${info.vendorId.toString(16)}:0x${info.productId.toString(16)}`);
+    await refreshAll();
+  } catch (e) {
+    if (/未选择设备|No device/.test(e.message)) toast('已取消选择', 'warn');
+    else toast(`连接失败: ${e.message}`, 'err');
+    logLine('err', `连接失败: ${e.message}`);
+  }
+};
+
+$('btn-reconnect').onclick = async () => {
+  try {
+    const ok = await dev.reconnect();
+    if (!ok) { toast('未找到已授权的 MG63', 'warn'); return; }
+    setConnected(true, dev.deviceInfo);
+    toast('已重新连接', 'ok');
+    await refreshAll();
+  } catch (e) {
+    toast(`重新扫描失败: ${e.message}`, 'err');
+  }
+};
+
+$('btn-refresh-battery').onclick = loadThreeMode;
+
+dev.on(EVT.CONNECTED, () => setConnected(true, dev.deviceInfo));
+dev.on(EVT.DISCONNECTED, () => setConnected(false));
+dev.on(EVT.TX, (b) => logLine('tx', `→ ${hex(b)}`));
+dev.on(EVT.RX, (b) => logLine('rx', `← ${hex(b)}`));
+
+navigator.hid?.addEventListener('disconnect', (e) => {
+  if (dev.device && e.device === dev.device) {
+    setConnected(false);
+    toast('设备已断开', 'warn');
+    logLine('err', '设备断开连接');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 触发 / RT
+// ---------------------------------------------------------------------------
+const rngs = {
+  act: ['s-act', 'v-act', 'mm'],
+  rt: ['s-rt', 'v-rt', 'mm'],
+  db: ['s-db', 'v-db', 'mm'],
+  dt: ['s-dt', 'v-dt', 'mm'],
+};
+Object.entries(rngs).forEach(([k, [sid, vid, unit]]) => {
+  const s = $(sid);
+  const v = $(vid);
+  const fmt = (x) => Number(x).toFixed(k === 'rt' ? 3 : 2) + ' ' + unit;
+  s.oninput = () => { v.textContent = fmt(s.value); };
+  v.textContent = fmt(s.value);
+});
+
+$('btn-read-perf').onclick = async () => {
+  if (!dev.isConnected) { toast('请先连接设备', 'warn'); return; }
+  try {
+    const r = await dev.getPerformance(Number($('h-row').value) || 0, Number($('h-col').value) || 0);
+    if (!r) { toast('读取超时，设备未返回性能数据', 'warn'); return; }
+    logLine('info', `Performance 原始: ${hex(r)}`);
+    toast('已获取原始数据，见控制台', 'ok');
+  } catch (e) { toast(`读取失败: ${e.message}`, 'err'); }
+};
+
+$('btn-save-perf').onclick = async () => {
+  if (!dev.isConnected) { toast('请先连接设备', 'warn'); return; }
+  try {
+    // MG63 通过 DKS 段写入触发点；此处给出最小可用写入并保存
+    const row = Number($('h-row').value) || 0;
+    const col = Number($('h-col').value) || 0;
+    const act = parseFloat($('s-act').value);
+    const rt = parseFloat($('s-rt').value);
+    const trp = Math.round((act / 4.0) * 255);
+    const buf = higherDKS(row, col, [0, 0, 0, 0], [trp, trp, trp, trp], [rt, rt]);
+    await dev.send(buf);
+    await dev.save();
+    toast('已写入并保存', 'ok');
+    logLine('info', `写入触发点 ${act}mm (trp=${trp}) RT ${rt}ms 并保存`);
+  } catch (e) { toast(`写入失败: ${e.message}`, 'err'); }
+};
+
+// ---------------------------------------------------------------------------
+// 高阶键
+// ---------------------------------------------------------------------------
+const modeSel = $('h-mode');
+modeSel.onchange = () => {
+  document.querySelector('.socd-only')?.classList.toggle('show', modeSel.value === 'SOCD');
+};
+
+function buildHigherFrame() {
+  const row = Number($('h-row').value) || 0;
+  const col = Number($('h-col').value) || 0;
+  const kc1 = Number($('h-kc1').value) || 0;
+  const kc2 = Number($('h-kc2').value) || 0;
+  const delay = Number($('h-delay').value) || 0;
+  const mode = modeSel.value;
+
+  switch (mode) {
+    case 'DKS':
+      return higherDKS(row, col, [kc1, kc2, kc1, kc2], [30, 90, 160, 230], [delay / 1000, delay / 1000]);
+    case 'MPT':
+      return higherMPT(row, col, [kc1, kc2, kc1], [delay, delay, delay]);
+    case 'MT':
+      return higherMT(row, col, [kc1, kc2], delay);
+    case 'TGL':
+      return higherTGL(row, col, kc1, delay);
+    case 'END':
+      return higherEND(row, col, [kc1, kc2], delay);
+    case 'SOCD':
+      return higherSOCD(row, col, kc1, kc2, [kc1, kc2], delay, Number($('h-socd').value));
+    default:
+      return higherNONE(row, col);
+  }
+}
+
+$('btn-preview-hk').onclick = () => {
+  const buf = buildHigherFrame();
+  $('hk-preview').textContent = hex(buf);
+};
+
+$('btn-write-hk').onclick = async () => {
+  if (!dev.isConnected) { toast('请先连接设备', 'warn'); return; }
+  try {
+    const buf = buildHigherFrame();
+    await dev.send(buf);
+    await dev.save();
+    $('hk-preview').textContent = hex(buf);
+    toast(`已写入 ${modeSel.value} 并保存`, 'ok');
+    logLine('info', `高阶键写入 ${modeSel.value}: ${hex(buf)}`);
+  } catch (e) { toast(`写入失败: ${e.message}`, 'err'); }
+};
+
+// ---------------------------------------------------------------------------
+// 设备设置
+// ---------------------------------------------------------------------------
+$('btn-apply-device').onclick = async () => {
+  if (!dev.isConnected) { toast('请先连接设备', 'warn'); return; }
+  try {
+    const rate = Number($('s-rate').value);
+    const os = Number($('s-os').value);
+    const prof = Number($('s-profile').value);
+    await dev.setReportRate(rate);
+    await dev.setOsMode(os);
+    await dev.switchProfile(prof);
+    await dev.save();
+    toast(`已应用：${REPORT_RATE[rate]} · ${OS_MODE[os]} · ${PROFILE[prof]}`, 'ok');
+    logLine('info', `设置回报率=${REPORT_RATE[rate]} 平台=${OS_MODE[os]} 配置档=${PROFILE[prof]}`);
+  } catch (e) { toast(`应用失败: ${e.message}`, 'err'); }
+};
+
+$('btn-reset').onclick = async () => {
+  if (!dev.isConnected) { toast('请先连接设备', 'warn'); return; }
+  if (!confirm('确认恢复出厂设置？所有按键、灯效、磁轴配置都会被清除。')) return;
+  try {
+    await dev.resetFactory();
+    toast('已恢复出厂设置', 'ok');
+    logLine('warn', '执行恢复出厂设置');
+    await refreshAll();
+  } catch (e) { toast(`操作失败: ${e.message}`, 'err'); }
+};
+
+$('btn-boot').onclick = async () => {
+  if (!dev.isConnected) { toast('请先连接设备', 'warn'); return; }
+  if (!confirm('确认进入 Bootloader？设备将断开，需要重新上电恢复。')) return;
+  try {
+    await dev.bootloader();
+    toast('已请求进入 Bootloader', 'warn');
+    logLine('warn', '请求进入 Bootloader');
+  } catch (e) { toast(`操作失败: ${e.message}`, 'err'); }
+};
+
+// ---------------------------------------------------------------------------
+// 控制台
+// ---------------------------------------------------------------------------
+$('btn-clear-log').onclick = () => { $('log').innerHTML = ''; };
+
+$('btn-send-raw').onclick = async () => {
+  if (!dev.isConnected) { toast('请先连接设备', 'warn'); return; }
+  const txt = $('raw-input').value.trim();
+  if (!txt) return;
+  const bytes = txt.split(/[\s,]+/).filter(Boolean).map((s) =>
+    /^0x/i.test(s) ? parseInt(s, 16) : parseInt(s, 10));
+  if (bytes.some(Number.isNaN)) { toast('存在无法解析的字节', 'err'); return; }
+  try {
+    await dev.send(bytes);
+  } catch (e) { toast(`发送失败: ${e.message}`, 'err'); }
+};
+
+$('raw-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('btn-send-raw').click();
+});
+
+// ---------------------------------------------------------------------------
+// 启动
+// ---------------------------------------------------------------------------
+setConnected(false);
+logLine('info', 'MG63 Studio 就绪 · 完全离线运行');
+logLine('info', `目标设备 VID=0x${DEVICE.VID.toString(16)} PID=0x${DEVICE.PID.toString(16)} usagePage=0x${DEVICE.USAGE_PAGE.toString(16)}`);
+
+// 尝试静默重连已授权设备
+(async () => {
+  try {
+    const ok = await dev.reconnect();
+    if (ok) {
+      setConnected(true, dev.deviceInfo);
+      logLine('info', '已自动重连上次授权的设备');
+      await refreshAll();
+    }
+  } catch { /* 忽略 */ }
+})();

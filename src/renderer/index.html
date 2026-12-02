@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self';" />
+<title>MG63 Studio</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 背景光斑层 -->
+  <div class="aurora">
+    <span class="blob b1"></span>
+    <span class="blob b2"></span>
+    <span class="blob b3"></span>
+  </div>
+
+  <!-- 自绘标题栏 -->
+  <header class="titlebar" id="titlebar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="7" width="20" height="11" rx="2.5" />
+        <path d="M6 11h1.6M10.2 11h1.6M14.4 11h1.6M18.6 11h1.6M7 14.2h9" />
+      </svg>
+      <span>MG63 Studio</span>
+      <em class="tag">离线</em>
+    </div>
+    <div class="win-actions">
+      <button class="wbtn" id="btn-min" title="最小化"><svg viewBox="0 0 10 10"><path d="M2 5h6"/></svg></button>
+      <button class="wbtn" id="btn-max" title="最大化"><svg viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx="1"/></svg></button>
+      <button class="wbtn danger" id="btn-close" title="关闭"><svg viewBox="0 0 10 10"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg></button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- 侧栏 -->
+    <nav class="sidebar glass">
+      <div class="dev-card" id="dev-card">
+        <div class="dev-avatar" id="dev-avatar">
+          <svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="2.5"/><path d="M6 11h1.6M10.2 11h1.6M14.4 11h1.6M18.6 11h1.6M7 14.2h9"/></svg>
+        </div>
+        <div class="dev-meta">
+          <strong id="dev-name">未连接</strong>
+          <small id="dev-sub">点击下方按钮连接 MG63</small>
+        </div>
+        <span class="dot" id="dev-dot"></span>
+      </div>
+
+      <button class="btn primary block" id="btn-connect">
+        <span class="ic">＋</span> 连接设备
+      </button>
+      <button class="btn ghost block" id="btn-reconnect" title="重新扫描已授权的设备">重新扫描</button>
+
+      <div class="nav-title">功能</div>
+      <ul class="nav" id="nav">
+        <li data-view="overview" class="active"><span class="ic">◈</span> 概览</li>
+        <li data-view="performance"><span class="ic">◎</span> 触发与 RT</li>
+        <li data-view="higher"><span class="ic">⌘</span> 高阶键</li>
+        <li data-view="device"><span class="ic">⚙</span> 设备设置</li>
+        <li data-view="console"><span class="ic">›_</span> 控制台</li>
+      </ul>
+
+      <div class="sidebar-foot">
+        <div class="ver-row"><span>协议</span><b id="ver-proto">—</b></div>
+        <div class="ver-row"><span>固件</span><b id="ver-fw">—</b></div>
+      </div>
+    </nav>
+
+    <!-- 主内容 -->
+    <main class="content">
+      <!-- 概览 -->
+      <section class="view active" id="view-overview">
+        <div class="grid-2">
+          <div class="glass card battery-card">
+            <div class="card-h">
+              <h3>电量</h3>
+              <span class="pill" id="conn-mode">—</span>
+            </div>
+            <div class="battery">
+              <div class="battery-body">
+                <div class="battery-fill" id="battery-fill"></div>
+                <span class="battery-text" id="battery-text">—</span>
+              </div>
+              <div class="battery-tip"></div>
+            </div>
+            <div class="stat-row">
+              <div class="stat"><label>充电状态</label><b id="charge-state">—</b></div>
+              <div class="stat"><label>连接方式</label><b id="conn-state">—</b></div>
+            </div>
+            <button class="btn ghost block" id="btn-refresh-battery">刷新电量</button>
+          </div>
+
+          <div class="glass card">
+            <div class="card-h"><h3>设备信息</h3></div>
+            <dl class="kv" id="kv-info">
+              <dt>型号</dt><dd id="i-name">—</dd>
+              <dt>VID : PID</dt><dd id="i-vid">—</dd>
+              <dt>主控板</dt><dd id="i-board">—</dd>
+              <dt>应用版本</dt><dd id="i-app">—</dd>
+              <dt>PCB 版本</dt><dd id="i-pcb">—</dd>
+              <dt>序列号</dt><dd id="i-sn" class="mono">—</dd>
+              <dt>轴体</dt><dd id="i-axis">—</dd>
+              <dt>特性</dt><dd id="i-feat">—</dd>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- 触发与 RT -->
+      <section class="view" id="view-performance">
+        <div class="glass card">
+          <div class="card-h">
+            <h3>触发点 / RT</h3>
+            <span class="pill alt">磁轴</span>
+          </div>
+          <p class="hint">MG63 支持 0.001 mm 级 RT 精度。读取需设备在线；写入后请点「保存到设备」。</p>
+          <div class="ctrls">
+            <div class="ctrl">
+              <label>触发点 <b id="v-act">2.00 mm</b></label>
+              <input type="range" id="s-act" min="0.1" max="4.0" step="0.01" value="2.0" />
+            </div>
+            <div class="ctrl">
+              <label>RT 精度 <b id="v-rt">0.100 mm</b></label>
+              <input type="range" id="s-rt" min="0.001" max="2.0" step="0.001" value="0.1" />
+            </div>
+            <div class="ctrl">
+              <label>底部死区 <b id="v-db">0.20 mm</b></label>
+              <input type="range" id="s-db" min="0" max="2.0" step="0.01" value="0.2" />
+            </div>
+            <div class="ctrl">
+              <label>顶部死区 <b id="v-dt">0.20 mm</b></label>
+              <input type="range" id="s-dt" min="0" max="2.0" step="0.01" value="0.2" />
+            </div>
+          </div>
+          <div class="row-actions">
+            <button class="btn ghost" id="btn-read-perf">读取当前值</button>
+            <button class="btn primary" id="btn-save-perf">保存到设备</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 高阶键 -->
+      <section class="view" id="view-higher">
+        <div class="glass card">
+          <div class="card-h"><h3>高阶键配置</h3></div>
+          <p class="hint">按行/列定位物理按键后写入。SOCD 支持四种冲突策略。</p>
+          <div class="form-grid">
+            <div class="field"><label>行 (row)</label><input type="number" id="h-row" value="1" min="0" max="15" /></div>
+            <div class="field"><label>列 (col)</label><input type="number" id="h-col" value="2" min="0" max="15" /></div>
+            <div class="field"><label>模式</label>
+              <select id="h-mode">
+                <option value="DKS">DKS 双段</option>
+                <option value="MPT">MPT 多点</option>
+                <option value="MT">MT 长按</option>
+                <option value="TGL">TGL 切换</option>
+                <option value="END">END 终点</option>
+                <option value="SOCD">SOCD 冲突</option>
+                <option value="NONE">清除</option>
+              </select>
+            </div>
+            <div class="field"><label>键码 A</label><input type="number" id="h-kc1" value="4" /></div>
+            <div class="field"><label>键码 B</label><input type="number" id="h-kc2" value="5" /></div>
+            <div class="field"><label>延迟 (ms)</label><input type="number" id="h-delay" value="50" /></div>
+            <div class="field socd-only"><label>SOCD 策略</label>
+              <select id="h-socd">
+                <option value="0">Cover 覆盖</option>
+                <option value="1">PriorityA A 优先</option>
+                <option value="2">PriorityB B 优先</option>
+                <option value="3">Neutral 中和</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-actions">
+            <button class="btn ghost" id="btn-preview-hk">生成帧预览</button>
+            <button class="btn primary" id="btn-write-hk">写入设备</button>
+          </div>
+          <pre class="frame-preview mono" id="hk-preview">—</pre>
+        </div>
+      </section>
+
+      <!-- 设备设置 -->
+      <section class="view" id="view-device">
+        <div class="grid-2">
+          <div class="glass card">
+            <div class="card-h"><h3>回报率 / 平台</h3></div>
+            <div class="field"><label>回报率</label>
+              <select id="s-rate">
+                <option value="0">8 KHz</option><option value="1">4 KHz</option>
+                <option value="2">2 KHz</option><option value="3">1 KHz</option>
+                <option value="4">500 Hz</option><option value="5">250 Hz</option>
+                <option value="6">125 Hz</option>
+              </select>
+            </div>
+            <div class="field"><label>系统平台</label>
+              <select id="s-os"><option value="0">Windows</option><option value="1">macOS</option></select>
+            </div>
+            <div class="field"><label>配置档</label>
+              <select id="s-profile">
+                <option value="0">配置 1</option><option value="1">配置 2</option>
+                <option value="2">配置 3</option><option value="3">配置 4</option>
+              </select>
+            </div>
+            <div class="row-actions">
+              <button class="btn primary" id="btn-apply-device">应用并保存</button>
+            </div>
+          </div>
+
+          <div class="glass card danger-card">
+            <div class="card-h"><h3>危险操作</h3></div>
+            <p class="hint">以下操作不可撤销，请谨慎。</p>
+            <button class="btn danger block" id="btn-reset">恢复出厂设置</button>
+            <button class="btn danger block" id="btn-boot">进入 Bootloader</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 控制台 -->
+      <section class="view" id="view-console">
+        <div class="glass card console-card">
+          <div class="card-h">
+            <h3>通信日志</h3>
+            <button class="btn ghost sm" id="btn-clear-log">清空</button>
+          </div>
+          <div class="console" id="log"></div>
+          <div class="raw-bar">
+            <input id="raw-input" class="mono" placeholder="十六进制或十进制，逗号分隔，如 01 01" value="01 01" />
+            <button class="btn primary" id="btn-send-raw">发送</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-wrap" id="toasts"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
