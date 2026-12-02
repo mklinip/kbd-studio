@@ -4,3 +4,7 @@ dist/
 .DS_Store
 Thumbs.db
 electron-builder-effective-config.yaml
+dist-release/
+*.rpm
+*.exe.bak
+shot-*.png

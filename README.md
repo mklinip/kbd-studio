@@ -87,14 +87,57 @@ npm start
 
 ## 构建
 
-```bash
-# Linux RPM
-npm run dist:linux        # → dist/mg63-studio-1.0.0.x86_64.rpm
+### Linux RPM
 
-# Windows EXE（NSIS 安装包 + 免安装版）
-npm run dist:win          # → dist/mg63-studio-setup-1.0.0.exe
-                          #   dist/mg63-studio-1.0.0-x64.exe
+RPM 使用独立的 spec（含 udev 规则），不依赖 electron-builder 的 fpm：
+
+```bash
+# 1) 打未打包目录
+npx electron-builder --linux dir
+
+# 2) 用 spec 构建 RPM
+rpmbuild -bb \
+  --define "_topdir /tmp/rpmbuild-mg63" \
+  --define "_tmppath /tmp" \
+  --define "__os_install_post %{nil}" \
+  --define "_build_id_links none" \
+  /tmp/rpmbuild-mg63/SPECS/mg63-studio.spec
 ```
+
+或直接：
+
+```bash
+bash scripts/build-rpm.sh
+```
+
+### Windows EXE
+
+```bash
+# 1) 生成 win-unpacked（signAndEditExecutable=false，避免依赖 Wine）
+npx electron-builder --win dir
+
+# 2) 注入图标（纯 Python，无需 Wine/rcedit）
+python3 packaging/set_exe_icon.py \
+  "dist/win-unpacked/MG63 Studio.exe" \
+  "dist/win-unpacked/MG63 Studio.exe" assets/icon.ico
+
+# 3) 编译 NSIS 安装包
+cd /tmp/nsisbuild && makensis installer.nsi
+```
+
+或直接：
+
+```bash
+bash scripts/build-win.sh
+```
+
+### 产物清单
+
+| 文件 | 大小 | 说明 |
+|---|---|---|
+| `mg63-studio-1.0.0-1.fc45.x86_64.rpm` | 101 MB | Fedora/RHEL 系安装包，含 udev 规则 |
+| `mg63-studio-setup-1.0.0.exe` | 78 MB | Windows NSIS 安装包（按用户安装，无需管理员） |
+| `mg63-studio-1.0.0-win-x64.zip` | 110 MB | Windows 免安装版，解压即用 |
 
 ## 使用说明
 

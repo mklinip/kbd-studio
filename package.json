@@ -12,7 +12,10 @@
     "start": "electron .",
     "dist:linux": "electron-builder --linux rpm",
     "dist:win": "electron-builder --win nsis portable",
-    "dist": "electron-builder --linux rpm --win nsis portable"
+    "dist": "electron-builder --linux rpm --win nsis portable",
+    "test": "node test/protocol.test.mjs",
+    "build:rpm": "bash scripts/build-rpm.sh",
+    "build:win": "bash scripts/build-win.sh"
   },
   "devDependencies": {
     "electron": "^33.3.1",
@@ -64,7 +67,9 @@
         }
       ],
       "icon": "assets/icon.ico",
-      "artifactName": "mg63-studio-${version}-${arch}.${ext}"
+      "artifactName": "mg63-studio-${version}-${arch}.${ext}",
+      "signAndEditExecutable": false,
+      "sign": null
     },
     "nsis": {
       "oneClick": false,
@@ -72,7 +77,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "artifactName": "mg63-studio-setup-${version}.${ext}"
-    }
+    },
+    "forceCodeSigning": false
   },
   "files": [
     "src/**/*",
