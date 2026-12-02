@@ -14,8 +14,8 @@ npx electron-builder --win dir
 
 echo "==> [2/5] 注入应用图标"
 python3 packaging/set_exe_icon.py \
-  "dist/win-unpacked/MG63 Studio.exe" \
-  "dist/win-unpacked/MG63 Studio.exe" \
+  "dist/win-unpacked/KBD Studio.exe" \
+  "dist/win-unpacked/KBD Studio.exe" \
   assets/icon.ico
 
 echo "==> [3/5] 准备 NSIS 构建目录"
@@ -25,7 +25,7 @@ cp -a dist/win-unpacked "$BUILD_DIR/"
 cp assets/icon.ico "$BUILD_DIR/"
 cp packaging/installer.nsi "$BUILD_DIR/"
 cp packaging/LICENSE.txt "$BUILD_DIR/" 2>/dev/null || \
-  printf 'MG63 Studio\nMIT License\n' > "$BUILD_DIR/LICENSE.txt"
+  printf 'KBD Studio\nMIT License\n' > "$BUILD_DIR/LICENSE.txt"
 
 echo "==> [4/5] 生成欢迎页与标题栏图片"
 python3 packaging/gen_bmps.py "$BUILD_DIR"
@@ -39,8 +39,8 @@ fi
 (cd "$BUILD_DIR" && "$MK" -V2 installer.nsi)
 
 mkdir -p dist-release
-cp "$BUILD_DIR/mg63-studio-setup-${VERSION}.exe" dist-release/
-(cd dist && zip -qr "../dist-release/mg63-studio-${VERSION}-win-x64.zip" win-unpacked)
+cp "$BUILD_DIR/kbd-studio-setup-${VERSION}.exe" dist-release/
+(cd dist && zip -qr "../dist-release/kbd-studio-${VERSION}-win-x64.zip" win-unpacked)
 
 echo "==> 完成"
 ls -lh dist-release/*.exe dist-release/*.zip

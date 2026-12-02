@@ -1,4 +1,4 @@
-;MG63 Studio NSIS 安装脚本
+;KBD Studio NSIS 安装脚本
 ;使用 electron-builder 自带的 Linux 版 makensis 编译
 
 Unicode true
@@ -9,17 +9,17 @@ SetCompressorDictSize 64
 !include "FileFunc.nsh"
 !include "x64.nsh"
 
-!define APP_NAME        "MG63 Studio"
-!define APP_ID          "cn.mg63.studio"
+!define APP_NAME        "KBD Studio"
+!define APP_ID          "cn.kbd.studio"
 !define APP_VERSION     "1.0.0"
-!define APP_PUBLISHER   "MG63 Studio"
-!define APP_EXE         "MG63 Studio.exe"
+!define APP_PUBLISHER   "KBD Studio"
+!define APP_EXE         "KBD Studio.exe"
 !define APP_DIR         "win-unpacked"
-!define OUT_FILE        "mg63-studio-setup-1.0.0.exe"
+!define OUT_FILE        "kbd-studio-setup-1.0.0.exe"
 
 Name "${APP_NAME}"
 OutFile "${OUT_FILE}"
-InstallDir "$LOCALAPPDATA\Programs\MG63 Studio"
+InstallDir "$LOCALAPPDATA\Programs\KBD Studio"
 InstallDirRegKey HKCU "Software\${APP_ID}" "InstallDir"
 RequestExecutionLevel user
 ShowInstDetails show
@@ -47,9 +47,9 @@ VIAddVersionKey "LegalCopyright"  "MIT License"
 !insertmacro MUI_PAGE_INSTFILES
 
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "启动 MG63 Studio"
+!define MUI_FINISHPAGE_RUN_TEXT "启动 KBD Studio"
 !define MUI_FINISHPAGE_LINK "项目主页"
-!define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/aryunm/mg63-studio"
+!define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/aryunm/kbd-studio"
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -72,12 +72,12 @@ Section "Install"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ; 开始菜单
-  CreateDirectory "$SMPROGRAMS\MG63 Studio"
-  CreateShortcut "$SMPROGRAMS\MG63 Studio\MG63 Studio.lnk" "$INSTDIR\${APP_EXE}"
-  CreateShortcut "$SMPROGRAMS\MG63 Studio\卸载.lnk" "$INSTDIR\Uninstall.exe"
+  CreateDirectory "$SMPROGRAMS\KBD Studio"
+  CreateShortcut "$SMPROGRAMS\KBD Studio\KBD Studio.lnk" "$INSTDIR\${APP_EXE}"
+  CreateShortcut "$SMPROGRAMS\KBD Studio\卸载.lnk" "$INSTDIR\Uninstall.exe"
 
   ; 桌面快捷方式
-  CreateShortcut "$DESKTOP\MG63 Studio.lnk" "$INSTDIR\${APP_EXE}"
+  CreateShortcut "$DESKTOP\KBD Studio.lnk" "$INSTDIR\${APP_EXE}"
 
   ; 控制面板卸载项
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}" \
@@ -106,10 +106,10 @@ SectionEnd
 
 ; ---- 卸载 ----
 Section "Uninstall"
-  Delete "$DESKTOP\MG63 Studio.lnk"
-  Delete "$SMPROGRAMS\MG63 Studio\MG63 Studio.lnk"
-  Delete "$SMPROGRAMS\MG63 Studio\卸载.lnk"
-  RMDir  "$SMPROGRAMS\MG63 Studio"
+  Delete "$DESKTOP\KBD Studio.lnk"
+  Delete "$SMPROGRAMS\KBD Studio\KBD Studio.lnk"
+  Delete "$SMPROGRAMS\KBD Studio\卸载.lnk"
+  RMDir  "$SMPROGRAMS\KBD Studio"
 
   RMDir /r "$INSTDIR"
 

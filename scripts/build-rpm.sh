@@ -14,7 +14,7 @@ npx electron-builder --linux dir
 echo "==> [2/4] 准备 rpmbuild 工作区"
 rm -rf "$TOPDIR"
 mkdir -p "$TOPDIR"/{SPECS,BUILD,RPMS,SOURCES,SRPMS}
-cp packaging/mg63-studio.spec "$TOPDIR/SPECS/"
+cp packaging/kbd-studio.spec "$TOPDIR/SPECS/"
 cp assets/icon.png "$TOPDIR/SOURCES/"
 cp -a dist/linux-unpacked "$TOPDIR/SOURCES/"
 
@@ -35,10 +35,10 @@ fi
   --define "__os_install_post %{nil}" \
   --define "_build_id_links none" \
   "${EXTRA_DEFINES[@]}" \
-  "$TOPDIR/SPECS/mg63-studio.spec"
+  "$TOPDIR/SPECS/kbd-studio.spec"
 
 echo "==> [4/4] 收集产物"
 mkdir -p dist-release
-cp "$TOPDIR"/RPMS/x86_64/mg63-studio-*.rpm dist-release/
+cp "$TOPDIR"/RPMS/x86_64/kbd-studio-*.rpm dist-release/
 ls -lh dist-release/*.rpm
-echo "完成：dist-release/mg63-studio-${VERSION}-*.rpm"
+echo "完成：dist-release/kbd-studio-${VERSION}-*.rpm"

@@ -1,16 +1,19 @@
 /**
- * MG63 Studio — 渲染进程
+ * KBD Studio — 渲染进程
  */
 import {
-  MG63Device, EVT, DEVICE,
+  EVT,
   HIGHER, SOCD_MODE, CONN_MODE, CHARGE_STATE, REPORT_RATE, PROFILE, OS_MODE,
+  MgDevice,
   frame, u16, higherDKS, higherMPT, higherMT, higherTGL, higherEND, higherSOCD, higherNONE,
-} from '../shared/mg63.js';
+  parsers,
+} from '../shared/devices/mg63.js';
+import { listProfiles, MG63 } from '../shared/profiles.js';
 
 const $ = (id) => document.getElementById(id);
-const api = window.mg63Studio;
+const api = window.kbdStudio;
 
-const dev = new MG63Device();
+const dev = new MgDevice(MG63);
 
 // ---------------------------------------------------------------------------
 // Toast
@@ -71,7 +74,7 @@ function setConnected(on, info) {
   $('dev-name').textContent = on ? (info?.productName || DEVICE.NAME) : '未连接';
   $('dev-sub').textContent = on
     ? `VID 0x${(info?.vendorId ?? DEVICE.VID).toString(16)} · PID 0x${(info?.productId ?? DEVICE.PID).toString(16)}`
-    : '点击下方按钮连接 MG63';
+    : '点击下方按钮连接键盘';
   $('btn-connect').disabled = on;
   $('btn-connect').innerHTML = on ? '<span class="ic">✓</span> 已连接' : '<span class="ic">＋</span> 连接设备';
   if (on) {
@@ -172,7 +175,7 @@ $('btn-connect').onclick = async () => {
 $('btn-reconnect').onclick = async () => {
   try {
     const ok = await dev.reconnect();
-    if (!ok) { toast('未找到已授权的 MG63', 'warn'); return; }
+    if (!ok) { toast('未找到已授权的设备', 'warn'); return; }
     setConnected(true, dev.deviceInfo);
     toast('已重新连接', 'ok');
     await refreshAll();
@@ -355,8 +358,9 @@ $('raw-input').addEventListener('keydown', (e) => {
 // 启动
 // ---------------------------------------------------------------------------
 setConnected(false);
-logLine('info', 'MG63 Studio 就绪 · 完全离线运行');
-logLine('info', `目标设备 VID=0x${DEVICE.VID.toString(16)} PID=0x${DEVICE.PID.toString(16)} usagePage=0x${DEVICE.USAGE_PAGE.toString(16)}`);
+logLine('info', `${MG63.name} 协议已就绪 · 完全离线运行`);
+logLine('info', `目标设备 ${MG63.vendor} ${MG63.name} · VID=0x${MG63.vid.toString(16)} PID=0x${MG63.pid.toString(16)} usagePage=0x${MG63.usagePage.toString(16)}`);
+logLine('info', `已注册设备 profile: ${listProfiles().map((p) => p.name).join(', ')}`);
 
 // 尝试静默重连已授权设备
 (async () => {

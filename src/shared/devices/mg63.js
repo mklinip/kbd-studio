@@ -1,14 +1,15 @@
 /**
- * MG63 协议层（逆向自 hid.irok.cn 网页驱动）
- * ==========================================
+ * IROK HuoChaiRen 协议族实现（MG63 / RA68 / MG75V2 / MG68V2 等共用）
+ * ==================================================================
  * 设备: IROK MG63  VID=0x2F81 PID=0x3004  usagePage=0xFF01 usage=1
  * 传输: WebHID, reportId=0, 固定 64 字节帧
  * 帧结构: [0]=组ID  [1]=子命令  [2..]=载荷
  *
  * 本文件不依赖任何 DOM/Electron API，可在渲染进程直接使用。
+ * 控制器接受 profile 参数，不再硬编码单一型号。
  */
 
-export const DEVICE = Object.freeze({
+export const DEFAULT_DEVICE = Object.freeze({
   VID: 0x2f81,
   PID: 0x3004,
   USAGE_PAGE: 0xff01,
@@ -141,11 +142,11 @@ export const u32 = (v) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24
 export const rd16 = (b, o) => b[o] | (b[o + 1] << 8);
 
 /** 构造 64 字节帧，命令字节顺序填入，其余补 0 */
-export function frame(bytes) {
-  const buf = new Uint8Array(DEVICE.REPORT_LEN);
+export function frame(bytes, reportLen = DEFAULT_DEVICE.REPORT_LEN) {
+  const buf = new Uint8Array(reportLen);
   const arr = Array.isArray(bytes) ? bytes : Array.from(bytes);
   arr.flat(Infinity).forEach((v, i) => {
-    if (i < DEVICE.REPORT_LEN) buf[i] = v & 0xff;
+    if (i < buf.length) buf[i] = v & 0xff;
   });
   return buf;
 }
@@ -292,8 +293,20 @@ export const EVT = Object.freeze({
 /**
  * MG63 设备控制器
  */
-export class MG63Device {
-  constructor() {
+export class MgDevice {
+  /**
+   * @param {Object} [profile] 设备 profile，缺省使用 MG63 默认参数
+   */
+  constructor(profile) {
+    this.profile = profile || {
+      id: 'default',
+      name: DEFAULT_DEVICE.NAME,
+      vid: DEFAULT_DEVICE.VID,
+      pid: DEFAULT_DEVICE.PID,
+      usagePage: DEFAULT_DEVICE.USAGE_PAGE,
+      usage: DEFAULT_DEVICE.USAGE,
+      reportLen: DEFAULT_DEVICE.REPORT_LEN,
+    };
     this.device = null;
     this.listeners = new Map();
     this.pending = [];
@@ -318,7 +331,7 @@ export class MG63Device {
       try {
         fn(payload);
       } catch (e) {
-        console.error('[mg63] listener error', e);
+        console.error('[kbd] listener error', e);
       }
     });
   }
@@ -342,9 +355,10 @@ export class MG63Device {
     if (!('hid' in navigator)) {
       throw new Error('当前环境不支持 WebHID');
     }
+    const p = this.profile;
     const [dev] = await navigator.hid.requestDevice({
       filters: [
-        { vendorId: DEVICE.VID, productId: DEVICE.PID, usagePage: DEVICE.USAGE_PAGE, usage: DEVICE.USAGE },
+        { vendorId: p.vid, productId: p.pid, usagePage: p.usagePage, usage: p.usage },
       ],
     });
     if (!dev) throw new Error('未选择设备');
@@ -354,10 +368,9 @@ export class MG63Device {
   /** 静默重连已授权设备（用于刷新页面后恢复） */
   async reconnect() {
     if (!('hid' in navigator)) return false;
+    const p = this.profile;
     const devs = await navigator.hid.getDevices();
-    const dev = devs.find(
-      (d) => d.vendorId === DEVICE.VID && d.productId === DEVICE.PID,
-    );
+    const dev = devs.find((d) => d.vendorId === p.vid && d.productId === p.pid);
     if (!dev) return false;
     await this._open(dev);
     return true;
@@ -403,7 +416,7 @@ export class MG63Device {
   // ---- 收发 ----
   async send(bytes, { expectReply = true, timeout = 1200 } = {}) {
     if (!this.isConnected) throw new Error('设备未连接');
-    const buf = bytes instanceof Uint8Array ? bytes : frame(bytes);
+    const buf = bytes instanceof Uint8Array ? bytes : frame(bytes, this.profile.reportLen);
 
     const replyPromise = expectReply
       ? new Promise((resolve) => {
@@ -529,4 +542,4 @@ export class MG63Device {
   }
 }
 
-export default MG63Device;
+export default MgDevice;

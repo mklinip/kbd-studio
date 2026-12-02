@@ -1,9 +1,9 @@
-# MG63 Studio
+# KBD Studio
 
-> 极简 MG63 磁轴键盘调试客户端 —— **完全离线**，无登录、无更新、无联网。
+> 极简 WebHID 键盘调试客户端 —— **完全离线**，无登录、无更新、无联网。
 
-基于对 `hid.irok.cn` 官方网页驱动的逆向，直接在 Electron 内用 **WebHID** 与键盘通信，
-不依赖任何本地驱动、后台服务或账号体系。
+通过浏览器原生 WebHID 直接与键盘通信，不依赖本地驱动、后台服务或账号体系。
+当前内置 IROK 艾石头 MG63 支持，架构上按设备 profile 组织，便于后续扩展更多键盘。
 
 ![icon](assets/icon.png)
 
@@ -13,7 +13,7 @@
 
 | 功能 | 说明 |
 |---|---|
-| 🔌 **WebHID 直连** | VID `0x2F81` / PID `0x3004`，reportId=0，64 字节帧 |
+| 🔌 **WebHID 直连** | reportId=0，64 字节定长帧，无需安装任何驱动 |
 | 🔋 **电量与三模** | 实时读取 USB / 2.4G / 蓝牙 1-3、充电状态、电量百分比 |
 | ⚡ **触发与 RT** | 触发点、RT 精度、上下死区滑块调节（0.001mm 精度） |
 | ⌨️ **高阶键** | DKS / MPT / MT / TGL / END / SOCD（4 种冲突策略）/ 清除 |
@@ -22,25 +22,42 @@
 | 🌫️ **磨砂玻璃 UI** | backdrop-filter 毛玻璃、极光背景、自绘无边框标题栏 |
 | 🚫 **零联网** | 主进程拦截所有 http/https/ws 请求 |
 
+## 已支持设备
+
+| 品牌 | 型号 | VID | PID | 协议族 |
+|---|---|---|---|---|
+| IROK 艾石头 | MG63 | `0x2F81` | `0x3004` | HuoChaiRen |
+
 ## 架构
 
 ```
-mg63-studio/
+kbd-studio/
 ├── src/
 │   ├── main/
-│   │   ├── main.js       # 主进程：离线拦截、WebHID 权限、无边框窗口
-│   │   └── preload.js    # 仅暴露窗口控制 API
+│   │   ├── main.js           # 主进程：离线拦截、WebHID 权限、无边框窗口
+│   │   └── preload.js        # 仅暴露窗口控制 API
 │   ├── renderer/
-│   │   ├── index.html    # 界面结构
-│   │   ├── styles.css    # 磨砂玻璃主题
-│   │   └── app.js        # UI 逻辑
+│   │   ├── index.html        # 界面结构
+│   │   ├── styles.css        # 磨砂玻璃主题
+│   │   └── app.js            # UI 逻辑
 │   └── shared/
-│       └── mg63.js       # 协议层（帧构造、解析器、设备控制器）
-├── assets/               # 图标
-└── package.json
+│       ├── profiles.js       # 设备注册表（新增键盘在此 register）
+│       └── devices/
+│           └── mg63.js       # HuoChaiRen 协议族实现
+├── packaging/                # RPM spec / NSIS 脚本 / 图标注入
+├── scripts/                  # 一键构建脚本
+├── test/                     # 协议层单测
+└── assets/                   # 图标
 ```
 
-## 协议摘要
+### 新增键盘支持
+
+1. 在 `src/shared/devices/` 下新增协议模块（参考 `mg63.js`）。
+2. 在 `src/shared/profiles.js` 中 `register()` 一个 profile，填好 VID/PID 与 `caps` 能力开关。
+3. 在 `src/main/main.js` 的 `ALLOWED_DEVICES` 中加入同一组 VID/PID。
+4. UI 会自动按 `caps` 显示/隐藏功能，无需改界面代码。
+
+## 协议摘要（HuoChaiRen 族）
 
 ```
 帧： [组ID][子命令][载荷...]  固定 64 字节，reportId=0，未用字节补 0
@@ -58,23 +75,22 @@ mg63-studio/
  16  Handle        句柄模式
 
 关键帧:
-  [1,1]                读协议版本
-  [1,2]                读设备信息
-  [1,3]                读设备特性
+  [1,1]                读协议版本 → resp[2..5] = main/sub/hw/sw
+  [1,2]                读设备信息 → boardId / appVer / pcbVer / sn
+  [1,3]                读设备特性 → 轴体 / 连接 / 扩展位域
   [13,1]               读三模 → resp[2]=mode [3]=charge [4]=battery
-  [2,2]                保存参数
+  [2,2]                保存参数（改完配置必须调用）
   [2,1]                恢复出厂
   [2,5,2,level]        设回报率 (0=8K … 6=125Hz)
   [8,1]                进入 Bootloader
 
-高阶键（组 6，子命令 2）:
-  [6,2,row,col,Mode,...payload]
-  DKS(1):  kcs[4] + trps[4] + dbs[2]（÷1000 ms）
-  MPT(2):  kcs[3] + dbs[3]
-  MT(3):   kcs[2] + time
-  TGL(4):  kc + time
-  END(5):  kcs[2] + delay
-  SOCD(6): row2,col2,kcs[2],delay,socdMode
+高阶键（组 6，子命令 2）: [6,2,row,col,Mode,...payload]
+  DKS(1)  kcs[4] + trps[4] + dbs[2]（÷1000 得 ms）
+  MPT(2)  kcs[3] + dbs[3]
+  MT(3)   kcs[2] + time
+  TGL(4)  kc + time
+  END(5)  kcs[2] + delay
+  SOCD(6) row2,col2,kcs[2],delay,socdMode
   所有 kcs/dbs 均为小端 16 位
 ```
 
@@ -82,75 +98,51 @@ mg63-studio/
 
 ```bash
 npm install
-npm start
+npm start        # 需要显示环境
+npm test         # 协议层单测（24 项）
+```
+
+无显示环境下截图验证：
+
+```bash
+./node_modules/electron/dist/electron shot.js --no-sandbox --disable-gpu
 ```
 
 ## 构建
 
-### Linux RPM
-
-RPM 使用独立的 spec（含 udev 规则），不依赖 electron-builder 的 fpm：
+详见 [`scripts/build-rpm.sh`](scripts/build-rpm.sh) 与 [`scripts/build-win.sh`](scripts/build-win.sh)。
 
 ```bash
-# 1) 打未打包目录
-npx electron-builder --linux dir
-
-# 2) 用 spec 构建 RPM
-rpmbuild -bb \
-  --define "_topdir /tmp/rpmbuild-mg63" \
-  --define "_tmppath /tmp" \
-  --define "__os_install_post %{nil}" \
-  --define "_build_id_links none" \
-  /tmp/rpmbuild-mg63/SPECS/mg63-studio.spec
+bash scripts/build-rpm.sh    # → dist-release/kbd-studio-*.rpm
+bash scripts/build-win.sh    # → dist-release/kbd-studio-setup-*.exe
 ```
 
-或直接：
+### 产物
 
-```bash
-bash scripts/build-rpm.sh
+| 文件 | 说明 |
+|---|---|
+| `kbd-studio-1.0.0-1.fc45.x86_64.rpm` | Fedora/RHEL 系安装包，含 udev 规则与桌面入口 |
+| `kbd-studio-setup-1.0.0.exe` | Windows NSIS 安装包（按用户安装，无需管理员） |
+| `kbd-studio-1.0.0-win-x64.zip` | Windows 免安装版，解压即用 |
+
+RPM 安装后会自动写入 udev 规则，允许普通用户访问键盘 HID 接口：
+
 ```
-
-### Windows EXE
-
-```bash
-# 1) 生成 win-unpacked（signAndEditExecutable=false，避免依赖 Wine）
-npx electron-builder --win dir
-
-# 2) 注入图标（纯 Python，无需 Wine/rcedit）
-python3 packaging/set_exe_icon.py \
-  "dist/win-unpacked/MG63 Studio.exe" \
-  "dist/win-unpacked/MG63 Studio.exe" assets/icon.ico
-
-# 3) 编译 NSIS 安装包
-cd /tmp/nsisbuild && makensis installer.nsi
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2f81", ATTRS{idProduct}=="3004", MODE="0666", TAG+="uaccess"
 ```
-
-或直接：
-
-```bash
-bash scripts/build-win.sh
-```
-
-### 产物清单
-
-| 文件 | 大小 | 说明 |
-|---|---|---|
-| `mg63-studio-1.0.0-1.fc45.x86_64.rpm` | 101 MB | Fedora/RHEL 系安装包，含 udev 规则 |
-| `mg63-studio-setup-1.0.0.exe` | 78 MB | Windows NSIS 安装包（按用户安装，无需管理员） |
-| `mg63-studio-1.0.0-win-x64.zip` | 110 MB | Windows 免安装版，解压即用 |
 
 ## 使用说明
 
-1. 用 **USB 或 2.4G 接收器**连接 MG63（蓝牙模式下 WebHID 不可用）。
-2. 启动应用 → 点击「连接设备」→ 在系统弹窗中授权 MG63。
+1. 用 **USB 或 2.4G 接收器**连接键盘（蓝牙模式下 WebHID 不可用）。
+2. 启动应用 → 点击「连接设备」→ 在系统弹窗中授权设备。
 3. 授权后应用会自动重连，无需每次选择。
 
-> 蓝牙（BT1/BT2/BT3）模式下系统不会暴露 WebHID 接口，因此**调试必须走 USB 或 2.4G**；
-> 三模状态读取（含蓝牙电量）在 USB/2.4G 连接下均可正常工作。
+> 蓝牙（BT1/BT2/BT3）模式下系统不会暴露 WebHID 接口，因此调试必须走 USB 或 2.4G；
+> 三模状态读取（含蓝牙连接状态与电量）在 USB/2.4G 下均可正常工作。
 
 ## 免责声明
 
-本工具为个人自用，协议来自对公开网页驱动的静态分析，与艾石头 (IROK) 官方无关联。
+协议来自对公开网页驱动的静态分析，与艾石头 (IROK) 官方无关联。
 刷写固件、恢复出厂等操作有风险，请自行评估。
 
 ## License

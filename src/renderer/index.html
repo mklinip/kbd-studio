@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self';" />
-<title>MG63 Studio</title>
+<title>KBD Studio</title>
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -23,7 +23,7 @@
         <rect x="2" y="7" width="20" height="11" rx="2.5" />
         <path d="M6 11h1.6M10.2 11h1.6M14.4 11h1.6M18.6 11h1.6M7 14.2h9" />
       </svg>
-      <span>MG63 Studio</span>
+      <span>KBD Studio</span>
       <em class="tag">离线</em>
     </div>
     <div class="win-actions">
@@ -42,7 +42,7 @@
         </div>
         <div class="dev-meta">
           <strong id="dev-name">未连接</strong>
-          <small id="dev-sub">点击下方按钮连接 MG63</small>
+          <small id="dev-sub">点击下方按钮连接键盘</small>
         </div>
         <span class="dot" id="dev-dot"></span>
       </div>
@@ -114,7 +114,7 @@
             <h3>触发点 / RT</h3>
             <span class="pill alt">磁轴</span>
           </div>
-          <p class="hint">MG63 支持 0.001 mm 级 RT 精度。读取需设备在线；写入后请点「保存到设备」。</p>
+          <p class="hint" id="perf-hint">磁轴键盘支持 0.001 mm 级 RT 精度。读取需设备在线；写入后请点「保存到设备」。</p>
           <div class="ctrls">
             <div class="ctrl">
               <label>触发点 <b id="v-act">2.00 mm</b></label>

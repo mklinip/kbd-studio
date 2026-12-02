@@ -1,4 +1,4 @@
-import * as M from '../src/shared/mg63.js';
+import * as M from '../src/shared/devices/mg63.js';
 const hex = b => Array.from(b, v=>v.toString(16).padStart(2,'0')).join(' ');
 let fail = 0;
 const eq = (name, got, want) => {

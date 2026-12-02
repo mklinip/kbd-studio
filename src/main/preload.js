@@ -3,7 +3,7 @@
  */
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('mg63Studio', {
+contextBridge.exposeInMainWorld('kbdStudio', {
   platform: process.platform,
   versions: {
     electron: process.versions.electron,

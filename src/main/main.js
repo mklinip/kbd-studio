@@ -57,21 +57,29 @@ function enforceOffline() {
   });
 }
 
-/** WebHID 设备权限：只放行 MG63 */
-function setupHidPermissions() {
-  const MG63 = { vendorId: 0x2f81, productId: 0x3004 };
+/**
+ * WebHID 设备权限：只放行已知 profile 中的设备。
+ * 与 src/shared/profiles.js 保持同步；新增设备时两处一起改。
+ */
+const ALLOWED_DEVICES = [
+  { vendorId: 0x2f81, productId: 0x3004 }, // IROK MG63
+];
 
+function isAllowed(d) {
+  return ALLOWED_DEVICES.some(
+    (x) => x.vendorId === d.vendorId && x.productId === d.productId,
+  );
+}
+
+function setupHidPermissions() {
   session.defaultSession.setDevicePermissionHandler((details) => {
     if (details.deviceType !== 'hid') return false;
-    const d = details.device || details;
-    return d.vendorId === MG63.vendorId && d.productId === MG63.productId;
+    return isAllowed(details.device || details);
   });
 
   session.defaultSession.on('select-hid-device', (event, details, callback) => {
     event.preventDefault();
-    const match = (details.deviceList || []).find(
-      (d) => d.vendorId === MG63.vendorId && d.productId === MG63.productId,
-    );
+    const match = (details.deviceList || []).find(isAllowed);
     if (match) callback(match.deviceId);
   });
 }

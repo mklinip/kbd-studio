@@ -1,11 +1,11 @@
-Name:           mg63-studio
+Name:           kbd-studio
 Version:        1.0.0
 Release:        1%{?dist}
 Summary:        MG63 磁轴键盘离线调试工具
 License:        MIT
-URL:            https://github.com/aryunm/mg63-studio
-Vendor:         MG63 Studio
-Packager:       MG63 Studio <mg63.studio@example.com>
+URL:            https://github.com/aryunm/kbd-studio
+Vendor:         KBD Studio
+Packager:       KBD Studio <kbd.studio@example.com>
 
 AutoReqProv:    no
 BuildArch:      x86_64
@@ -19,7 +19,7 @@ Requires:       xdg-utils
 Requires:       libuuid
 
 %description
-MG63 Studio 是一个纯本地的艾石头 MG63 磁轴键盘调试客户端。
+KBD Studio 是一个纯本地的艾石头 MG63 磁轴键盘调试客户端。
 
 基于 WebHID 直接与键盘通信，不依赖任何本地驱动、后台服务或账号体系。
 
@@ -52,14 +52,14 @@ cp -a "%{_sourcedir}/linux-unpacked/." %{buildroot}/opt/%{name}/
 
 # 修正可执行文件权限
 chmod 4755 %{buildroot}/opt/%{name}/chrome-sandbox 2>/dev/null || true
-chmod 755  %{buildroot}/opt/%{name}/mg63-studio 2>/dev/null || \
-chmod 755  %{buildroot}/opt/%{name}/"MG63 Studio" 2>/dev/null || true
+chmod 755  %{buildroot}/opt/%{name}/kbd-studio 2>/dev/null || \
+chmod 755  %{buildroot}/opt/%{name}/"KBD Studio" 2>/dev/null || true
 
 # 启动脚本
 mkdir -p %{buildroot}/usr/bin
 cat > %{buildroot}/usr/bin/%{name} <<'LAUNCHER'
 #!/bin/sh
-exec "/opt/mg63-studio/mg63-studio" "$@"
+exec "/opt/kbd-studio/kbd-studio" "$@"
 LAUNCHER
 chmod 755 %{buildroot}/usr/bin/%{name}
 
@@ -68,15 +68,15 @@ mkdir -p %{buildroot}/usr/share/applications
 cat > %{buildroot}/usr/share/applications/%{name}.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=MG63 Studio
+Name=KBD Studio
 GenericName=Keyboard Configurator
 Comment=MG63 磁轴键盘离线调试工具
-Exec=mg63-studio %U
-Icon=mg63-studio
+Exec=kbd-studio %U
+Icon=kbd-studio
 Terminal=false
 Categories=Utility;Settings;HardwareSettings;
 Keywords=MG63;keyboard;IRoK;艾石头;磁轴;
-StartupWMClass=mg63-studio
+StartupWMClass=kbd-studio
 DESKTOP
 chmod 644 %{buildroot}/usr/share/applications/%{name}.desktop
 
@@ -127,7 +127,7 @@ exit 0
 
 
 %changelog
-* Tue Dec 02 2025 MG63 Studio <mg63.studio@example.com> - 1.0.0-1
+* Tue Dec 02 2025 KBD Studio <kbd.studio@example.com> - 1.0.0-1
 - 首个版本：MG63 离线调试客户端
 - 支持三模状态与电量读取
 - 支持触发点/RT/死区调节

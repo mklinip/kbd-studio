@@ -1,7 +1,7 @@
 {
-  "name": "mg63-studio",
+  "name": "kbd-studio",
   "version": "1.0.0",
-  "description": "MG63 Studio — 极简 MG63 磁轴键盘调试客户端（离线，无登录/无更新/无联网）",
+  "description": "KBD Studio — 极简 WebHID 键盘调试客户端（离线，无登录/无更新/无联网）",
   "main": "src/main/main.js",
   "author": {
     "name": "MG63 Studio",
@@ -22,8 +22,8 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "cn.mg63.studio",
-    "productName": "MG63 Studio",
+    "appId": "cn.kbd.studio",
+    "productName": "KBD Studio",
     "directories": {
       "output": "dist",
       "buildResources": "assets"
@@ -45,11 +45,11 @@
       ],
       "category": "Utility",
       "icon": "assets/icon.png",
-      "synopsis": "MG63 磁轴键盘离线调试工具",
-      "description": "纯本地 MG63 磁轴键盘调试客户端，基于 WebHID，无登录、无更新、无联网。",
-      "artifactName": "mg63-studio-${version}-${arch}.${ext}",
-      "maintainer": "MG63 Studio <mg63.studio@example.com>",
-      "vendor": "MG63 Studio"
+      "synopsis": "WebHID 键盘离线调试工具",
+      "description": "纯本地 WebHID 键盘调试客户端，无登录、无更新、无联网。",
+      "artifactName": "kbd-studio-${version}-${arch}.${ext}",
+      "maintainer": "KBD Studio <kbd.studio@example.com>",
+      "vendor": "KBD Studio"
     },
     "win": {
       "target": [
@@ -67,7 +67,7 @@
         }
       ],
       "icon": "assets/icon.ico",
-      "artifactName": "mg63-studio-${version}-${arch}.${ext}",
+      "artifactName": "kbd-studio-${version}-${arch}.${ext}",
       "signAndEditExecutable": false,
       "sign": null
     },
@@ -76,7 +76,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "artifactName": "mg63-studio-setup-${version}.${ext}"
+      "artifactName": "kbd-studio-setup-${version}.${ext}"
     },
     "forceCodeSigning": false
   },
@@ -84,9 +84,9 @@
     "src/**/*",
     "assets/**/*"
   ],
-  "homepage": "https://github.com/aryunm/mg63-studio",
+  "homepage": "https://github.com/aryunm/kbd-studio",
   "repository": {
     "type": "git",
-    "url": "https://github.com/aryunm/mg63-studio.git"
+    "url": "https://github.com/aryunm/kbd-studio.git"
   }
 }
