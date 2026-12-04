@@ -1,0 +1,32 @@
+{
+  "productName": "KBD Studio",
+  "version": "1.0.0",
+  "identifier": "cn.kbd.studio",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "",
+    "beforeDevCommand": "",
+    "useShouldAppClose": true
+  },
+  "app": {
+    "security": {
+      "csp": null
+    },
+    "windows": [
+      {
+        "title": "KBD Studio",
+        "width": 1080,
+        "height": 720,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ]
+  },
+  "plugins": {
+    "log": {
+      "level": "debug",
+      "levels": ["all"]
+    }
+  }
+}

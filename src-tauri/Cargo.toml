@@ -1,0 +1,17 @@
+[package]
+name = "kbd-studio"
+version = "1.0.0"
+description = "极简 WebHID 键盘调试客户端（离线，无登录/无更新/无联网）"
+authors = ["MG63 Studio <kbd.studio@example.com>"]
+edition = "2021"
+
+[dependencies]
+tauri = { version = "2.0.0", features = ["dialog-all", "fs-all", "shell-all", "notification-all"] }
+rusb = "0.9"
+
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
+panic = "abort"
+strip = true

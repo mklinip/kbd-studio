@@ -1,19 +1,130 @@
 /**
- * KBD Studio — 渲染进程
+ * KBD Studio — 渲染进程 (Tauri 版)
+ * 通过 Tauri invoke 调用 Rust 后端进行 HID 通信
  */
+import {
+  invoke, listen
+} from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+
 import {
   EVT,
   HIGHER, SOCD_MODE, CONN_MODE, CHARGE_STATE, REPORT_RATE, PROFILE, OS_MODE,
-  MgDevice,
-  frame, u16, higherDKS, higherMPT, higherMT, higherTGL, higherEND, higherSOCD, higherNONE,
+  DEFAULT_DEVICE, frame, u16, higherDKS, higherMPT, higherMT, higherTGL, higherEND, higherSOCD, higherNONE,
   parsers,
 } from '../shared/devices/mg63.js';
 import { listProfiles, MG63 } from '../shared/profiles.js';
 
 const $ = (id) => document.getElementById(id);
-const api = window.kbdStudio;
+const DEVICE = DEFAULT_DEVICE;
 
-const dev = new MgDevice(MG63);
+// ---------------------------------------------------------------------------
+// 设备控制器（基于 Tauri invoke）
+// ---------------------------------------------------------------------------
+class TauriDevice {
+  constructor() {
+    this.listeners = new Map();
+    this.pending = [];
+    this.waiter = null;
+    this.timer = null;
+    this.connected = false;
+  }
+
+  on(evt, fn) {
+    if (!this.listeners.has(evt)) this.listeners.set(evt, new Set());
+    this.listeners.get(evt).add(fn);
+    return () => this.off(evt, fn);
+  }
+
+  off(evt, fn) {
+    this.listeners.get(evt)?.delete(fn);
+  }
+
+  emit(evt, payload) {
+    this.listeners.get(evt)?.forEach((fn) => {
+      try { fn(payload); } catch (e) { console.error('[kbd] listener error', e); }
+    });
+  }
+
+  get isConnected() { return this.connected; }
+
+  async connect() {
+    const info = await invoke('hid_connect');
+    this.connected = true;
+    this.emit(EVT.CONNECTED, info);
+    return info;
+  }
+
+  async disconnect() {
+    await invoke('hid_disconnect');
+    this.connected = false;
+    this.emit(EVT.DISCONNECTED);
+  }
+
+  async send(bytes, { expectReply = true, timeout = 1200 } = {}) {
+    if (!this.connected) throw new Error('设备未连接');
+    const buf = bytes instanceof Uint8Array ? bytes : frame(bytes);
+
+    if (!expectReply) {
+      await invoke('hid_send', { data: Array.from(buf) });
+      this.emit(EVT.TX, buf);
+      return null;
+    }
+
+    const resp = await invoke('hid_send', { data: Array.from(buf) });
+    this.emit(EVT.TX, buf);
+    const data = new Uint8Array(resp);
+    this.emit(EVT.RX, data);
+    return data;
+  }
+
+  /** 发送并解析 */
+  async request(bytes, parser, opts) {
+    const r = await this.send(bytes, opts);
+    if (!r) return null;
+    return parser ? parser(r) : r;
+  }
+
+  // 高层 API（同原 MGDevice，基于 request/send）
+  protocol() { return this.request([GROUP.Device, DEV.Protocol], parsers.protocol); }
+  info() { return this.request([GROUP.Device, DEV.DeviceInfo], parsers.info); }
+  feature() { return this.request([GROUP.Device, DEV.DeviceFeature], parsers.feature); }
+  threeMode() { return this.request([GROUP.ThreeMode, THREE.GetBasicInfo], parsers.threeMode); }
+  getSleepTime() { return this.request([GROUP.ThreeMode, THREE.GetSleepTime], parsers.sleepTime); }
+  setSleepTime(shallow, deep) {
+    return this.send([GROUP.ThreeMode, THREE.SetSleepTime, ...u32(shallow), ...u32(deep)], { expectReply: false });
+  }
+  rtPrecision() { return this.request([GROUP.Global, GLOBAL.RtPrecisionQuery, OP.Read]); }
+  macroSpace() { return this.request([GROUP.Global, GLOBAL.MacroSpaceInfoQuery, OP.Read]); }
+  setReportRate(level) { return this.send([GROUP.Global, GLOBAL.ReportRateSetting, OP.Write, level], { expectReply: false }); }
+  setOsMode(mode) { return this.send([GROUP.Global, GLOBAL.SystemSetting, OP.Write, mode], { expectReply: false }); }
+  switchProfile(idx) { return this.send([GROUP.Global, GLOBAL.ConfigSwitch, OP.Write, idx], { expectReply: false }); }
+  save() { return this.send([GROUP.Global, GLOBAL.SaveParam], { expectReply: false }); }
+  resetFactory() { return this.send([GROUP.Global, GLOBAL.ResetFactory], { expectReply: true, timeout: 3000 }); }
+  bootloader() { return this.send([GROUP.FirmwareUpgrade, 1], { expectReply: false }); }
+  getKeyLayout() { return this.request([GROUP.LayoutAndKey, LAYOUT.GetKeyLayout]); }
+  setHigherKey(buf) { return this.send(buf, { expectReply: false }); }
+  getPerformance(row, col) { return this.request([GROUP.Performance, PERF.Get, row, col]); }
+}
+
+// 监听 Rust 后端推送的 HID 数据
+listen('hid-data', (event) => {
+  const payload = event.payload;
+  const data = new Uint8Array(payload);
+  if (dev && dev.waiter) {
+    const w = dev.waiter;
+    dev.waiter = null;
+    clearTimeout(dev.timer);
+    dev.timer = null;
+    w.resolve(data);
+  } else if (dev) {
+    dev.pending.push(data);
+    if (dev.pending.length > 32) dev.pending.shift();
+  }
+  dev && dev.emit(EVT.RX, data);
+});
+
+const dev = new TauriDevice();
 
 // ---------------------------------------------------------------------------
 // Toast
@@ -48,11 +159,17 @@ function logLine(kind, text) {
 }
 
 // ---------------------------------------------------------------------------
-// 窗口控制
+// 窗口控制（Tauri 原生）
 // ---------------------------------------------------------------------------
-$('btn-min').onclick = () => api?.win.minimize();
-$('btn-max').onclick = () => api?.win.maximize();
-$('btn-close').onclick = () => api?.win.close();
+const win = getCurrentWindow();
+
+async function winMin() { await win.minimize(); }
+async function winMax() { await win.maximize(); }
+async function winClose() { await win.close(); }
+
+$('btn-min').onclick = winMin;
+$('btn-max').onclick = winMax;
+$('btn-close').onclick = winClose;
 
 // ---------------------------------------------------------------------------
 // 导航
@@ -95,10 +212,7 @@ function setConnected(on, info) {
 async function refreshAll() {
   if (!dev.isConnected) return;
   await Promise.allSettled([
-    loadProtocol(),
-    loadInfo(),
-    loadFeature(),
-    loadThreeMode(),
+    loadProtocol(), loadInfo(), loadFeature(), loadThreeMode(),
   ]);
 }
 
@@ -140,17 +254,14 @@ async function loadThreeMode() {
   try {
     const t = await dev.threeMode();
     if (!t) { toast('读取三模信息超时', 'warn'); return; }
-
     const pct = Math.max(0, Math.min(100, t.battery));
     const fill = $('battery-fill');
     fill.style.width = pct + '%';
     fill.className = 'battery-fill' + (pct <= 20 ? ' low' : pct <= 50 ? ' mid' : '');
     $('battery-text').textContent = pct + '%';
-
     $('conn-mode').textContent = t.modeName;
     $('conn-state').textContent = t.modeName;
     $('charge-state').textContent = t.chargeName;
-
     logLine('info', `三模: mode=${t.mode}(${t.modeName}) charge=${t.charge}(${t.chargeName}) battery=${t.battery}%`);
   } catch (e) { logLine('err', `读三模失败: ${e.message}`); }
 }
@@ -166,17 +277,15 @@ $('btn-connect').onclick = async () => {
     logLine('info', `已连接 ${info.productName} 0x${info.vendorId.toString(16)}:0x${info.productId.toString(16)}`);
     await refreshAll();
   } catch (e) {
-    if (/未选择设备|No device/.test(e.message)) toast('已取消选择', 'warn');
-    else toast(`连接失败: ${e.message}`, 'err');
+    toast(`连接失败: ${e.message}`, 'err');
     logLine('err', `连接失败: ${e.message}`);
   }
 };
 
 $('btn-reconnect').onclick = async () => {
   try {
-    const ok = await dev.reconnect();
-    if (!ok) { toast('未找到已授权的设备', 'warn'); return; }
-    setConnected(true, dev.deviceInfo);
+    const info = await dev.connect();
+    setConnected(true, info);
     toast('已重新连接', 'ok');
     await refreshAll();
   } catch (e) {
@@ -186,18 +295,10 @@ $('btn-reconnect').onclick = async () => {
 
 $('btn-refresh-battery').onclick = loadThreeMode;
 
-dev.on(EVT.CONNECTED, () => setConnected(true, dev.deviceInfo));
+dev.on(EVT.CONNECTED, () => setConnected(true, { vendorId: DEVICE.VID, productId: DEVICE.PID }));
 dev.on(EVT.DISCONNECTED, () => setConnected(false));
 dev.on(EVT.TX, (b) => logLine('tx', `→ ${hex(b)}`));
 dev.on(EVT.RX, (b) => logLine('rx', `← ${hex(b)}`));
-
-navigator.hid?.addEventListener('disconnect', (e) => {
-  if (dev.device && e.device === dev.device) {
-    setConnected(false);
-    toast('设备已断开', 'warn');
-    logLine('err', '设备断开连接');
-  }
-});
 
 // ---------------------------------------------------------------------------
 // 触发 / RT
@@ -229,7 +330,6 @@ $('btn-read-perf').onclick = async () => {
 $('btn-save-perf').onclick = async () => {
   if (!dev.isConnected) { toast('请先连接设备', 'warn'); return; }
   try {
-    // MG63 通过 DKS 段写入触发点；此处给出最小可用写入并保存
     const row = Number($('h-row').value) || 0;
     const col = Number($('h-col').value) || 0;
     const act = parseFloat($('s-act').value);
@@ -258,22 +358,14 @@ function buildHigherFrame() {
   const kc2 = Number($('h-kc2').value) || 0;
   const delay = Number($('h-delay').value) || 0;
   const mode = modeSel.value;
-
   switch (mode) {
-    case 'DKS':
-      return higherDKS(row, col, [kc1, kc2, kc1, kc2], [30, 90, 160, 230], [delay / 1000, delay / 1000]);
-    case 'MPT':
-      return higherMPT(row, col, [kc1, kc2, kc1], [delay, delay, delay]);
-    case 'MT':
-      return higherMT(row, col, [kc1, kc2], delay);
-    case 'TGL':
-      return higherTGL(row, col, kc1, delay);
-    case 'END':
-      return higherEND(row, col, [kc1, kc2], delay);
-    case 'SOCD':
-      return higherSOCD(row, col, kc1, kc2, [kc1, kc2], delay, Number($('h-socd').value));
-    default:
-      return higherNONE(row, col);
+    case 'DKS': return higherDKS(row, col, [kc1, kc2, kc1, kc2], [30, 90, 160, 230], [delay / 1000, delay / 1000]);
+    case 'MPT': return higherMPT(row, col, [kc1, kc2, kc1], [delay, delay, delay]);
+    case 'MT': return higherMT(row, col, [kc1, kc2], delay);
+    case 'TGL': return higherTGL(row, col, kc1, delay);
+    case 'END': return higherEND(row, col, [kc1, kc2], delay);
+    case 'SOCD': return higherSOCD(row, col, kc1, kc2, [kc1, kc2], delay, Number($('h-socd').value));
+    default: return higherNONE(row, col);
   }
 }
 
@@ -361,15 +453,3 @@ setConnected(false);
 logLine('info', `${MG63.name} 协议已就绪 · 完全离线运行`);
 logLine('info', `目标设备 ${MG63.vendor} ${MG63.name} · VID=0x${MG63.vid.toString(16)} PID=0x${MG63.pid.toString(16)} usagePage=0x${MG63.usagePage.toString(16)}`);
 logLine('info', `已注册设备 profile: ${listProfiles().map((p) => p.name).join(', ')}`);
-
-// 尝试静默重连已授权设备
-(async () => {
-  try {
-    const ok = await dev.reconnect();
-    if (ok) {
-      setConnected(true, dev.deviceInfo);
-      logLine('info', '已自动重连上次授权的设备');
-      await refreshAll();
-    }
-  } catch { /* 忽略 */ }
-})();
