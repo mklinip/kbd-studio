@@ -158,12 +158,32 @@ bash scripts/build-rpm-tauri.sh
 # → dist-release/kbd-studio-1.1.0-1.fc45.x86_64.rpm（约 3.4 MB）
 ```
 
+### Windows 交叉编译（Linux/macOS 上构建）
+
+```bash
+# 依赖：rustup target + LLVM/LLD + cargo-xwin
+rustup target add x86_64-pc-windows-msvc
+cargo install --locked cargo-xwin
+
+export PATH="$HOME/opt/llvm-sysroot/usr/bin:$PATH"
+export CC_x86_64_pc_windows_msvc=clang-cl
+export AR_x86_64_pc_windows_msvc=llvm-lib
+
+cd src-tauri
+cargo xwin build --release --target x86_64-pc-windows-msvc
+# → target/x86_64-pc-windows-msvc/release/kbd-studio.exe
+```
+
+再用 NSIS（`packaging/installer-tauri.nsi`）打包为 `setup.exe`。
+
+> 注意：`.msi` 只能由 WiX 在 Windows 上生成；Linux 可产出 NSIS `setup.exe`。
+
 ### 体积对比
 
-| 架构 | 可执行文件 | RPM 包 |
+| 架构 | 可执行文件 | 安装包 |
 |---|---|---|
-| Electron（旧） | 189 MB | 101 MB |
-| **Tauri（当前）** | **9.2 MB** | **3.4 MB** |
+| Electron（旧） | 189 MB | 101 MB (RPM) / 78 MB (EXE) |
+| **Tauri（当前）** | **9.2 MB (Linux) / 6.1 MB (Windows)** | **3.4 MB (RPM) / 2.1 MB (EXE)** |
 
 ## 使用说明
 
