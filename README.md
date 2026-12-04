@@ -23,11 +23,25 @@
 | 🌫️ **磨砂玻璃 UI** | backdrop-filter 毛玻璃、极光背景、自绘无边框标题栏 |
 | 🚫 **零联网** | 主进程拦截所有 http/https/ws 请求 |
 
-## 已支持设备
+## 已支持设备（HID 直连）
 
 | 品牌 | 型号 | VID | PID | 协议族 |
 |---|---|---|---|---|
 | IROK 艾石头 | MG63 | `0x2F81` | `0x3004` | HuoChaiRen |
+
+## 驱动支持清单
+
+驱动全部存放于独立仓库 [kbd-studio-drivers](https://github.com/mklinip/kbd-studio-drivers)，
+客户端不内置任何驱动，可在线获取或本地导入。
+
+| 驱动 | 版本 | 类型 | 适用型号 | 大小 |
+|---|---|---|---|---|
+| 艾石头 IROK 实用软件驱动包 | 1.5.13.2 | 原生 DLL | AL87 / AL87 Pro / FE98 Pro / HE2 / MG87 | 9.4 MB |
+| IYX 实用软件前端脚本包 | 1.3.4.9 | WebUI | AL87 / AL87 Pro / FE75 / FE87 / FE98 / MG87 / HE2 | 1.8 MB |
+| 键盘热力图插件 | 2.0.7 | WebUI | 通用 | 331 KB |
+
+> 每个驱动均带 SHA-256 校验值，客户端安装前自动校验。新增驱动只需在驱动仓库
+> `index.json` 中追加条目，客户端即可检索到。
 
 ## 架构
 
@@ -124,26 +138,32 @@ npm test         # 协议层单测（24 项）
 
 ## 构建
 
-详见 [`scripts/build-rpm.sh`](scripts/build-rpm.sh) 与 [`scripts/build-win.sh`](scripts/build-win.sh)。
+### 依赖（Linux）
 
 ```bash
-bash scripts/build-rpm.sh    # → dist-release/kbd-studio-*.rpm
-bash scripts/build-win.sh    # → dist-release/kbd-studio-setup-*.exe
+sudo dnf install gtk3-devel webkit2gtk4.1-devel libsoup3-devel openssl-devel
 ```
 
-### 产物
+### 编译
 
-| 文件 | 说明 |
-|---|---|
-| `kbd-studio-1.0.0-1.fc45.x86_64.rpm` | Fedora/RHEL 系安装包，含 udev 规则与桌面入口 |
-| `kbd-studio-setup-1.0.0.exe` | Windows NSIS 安装包（按用户安装，无需管理员） |
-| `kbd-studio-1.0.0-win-x64.zip` | Windows 免安装版，解压即用 |
-
-RPM 安装后会自动写入 udev 规则，允许普通用户访问键盘 HID 接口：
-
+```bash
+cd src-tauri
+cargo build --release          # 产物：src-tauri/target/release/kbd-studio（约 9.2 MB）
 ```
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2f81", ATTRS{idProduct}=="3004", MODE="0666", TAG+="uaccess"
+
+### 打包 RPM
+
+```bash
+bash scripts/build-rpm-tauri.sh
+# → dist-release/kbd-studio-1.1.0-1.fc45.x86_64.rpm（约 3.4 MB）
 ```
+
+### 体积对比
+
+| 架构 | 可执行文件 | RPM 包 |
+|---|---|---|
+| Electron（旧） | 189 MB | 101 MB |
+| **Tauri（当前）** | **9.2 MB** | **3.4 MB** |
 
 ## 使用说明
 

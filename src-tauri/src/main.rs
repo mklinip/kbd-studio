@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use rusb::{DeviceHandle, GlobalContext};
+use rusb::{DeviceHandle, UsbContext};
 use sha2::{Digest, Sha256};
-use tauri::{command, State, Window};
+use tauri::{command, State};
 
 const VID: u16 = 0x2F81;
 const PID: u16 = 0x3004;
@@ -18,7 +18,7 @@ const DEFAULT_DRIVER_INDEX: &str =
     "https://raw.githubusercontent.com/mklinip/kbd-studio-drivers/main/index.json";
 
 struct DeviceState {
-    handle: Option<DeviceHandle<GlobalContext>>,
+    handle: Option<DeviceHandle<rusb::Context>>,
 }
 
 impl Default for DeviceState {
@@ -31,7 +31,7 @@ struct AppState {
     device: Mutex<DeviceState>,
 }
 
-fn dev_guard(state: &State<'_, AppState>) -> std::sync::MutexGuard<'_, DeviceState> {
+fn dev_guard<'a>(state: &'a State<'_, AppState>) -> std::sync::MutexGuard<'a, DeviceState> {
     state.device.lock().expect("device lock poisoned")
 }
 
@@ -59,16 +59,15 @@ fn hid_scan() -> Result<Vec<String>, String> {
 }
 
 #[command]
-fn hid_connect(window: Window, state: State<'_, AppState>) -> Result<(), String> {
+fn hid_connect(state: State<'_, AppState>) -> Result<(), String> {
     let mut guard = dev_guard(&state);
     if guard.handle.is_some() {
         return Ok(());
     }
 
     let ctx = rusb::Context::new().map_err(|e| format!("rusb context: {e}"))?;
-    let dev = ctx
-        .devices()
-        .map_err(|e| format!("device list: {e}"))?
+    let devices = ctx.devices().map_err(|e| format!("device list: {e}"))?;
+    let dev = devices
         .iter()
         .find(|d| {
             d.device_descriptor()
@@ -77,29 +76,17 @@ fn hid_connect(window: Window, state: State<'_, AppState>) -> Result<(), String>
         })
         .ok_or_else(|| "device not found".to_string())?;
 
-    let mut handle = dev.open().map_err(|e| format!("open device: {e}"))?;
+    let handle = dev.open().map_err(|e| format!("open device: {e}"))?;
 
-    for iface_idx in 0..handle.num_interfaces() {
-        if handle.kernel_driver_active(iface_idx).unwrap_or(false) {
-            let _ = handle.detach_kernel_driver(iface_idx);
-        }
-        let _ = handle.claim_interface(iface_idx);
-    }
-
-    let handle_clone = handle.clone();
-    let window_clone = window.clone();
-    std::thread::spawn(move || {
-        let mut buf = [0u8; REPORT_LEN];
-        loop {
-            match handle_clone.read_bulk(0x81, &mut buf, Duration::from_millis(200)) {
-                Ok((n, _)) if n > 0 => {
-                    let data = buf[..n].to_vec();
-                    let _ = window_clone.emit("hid-data", data);
-                }
-                _ => {}
+    // 尝试 detach kernel driver 并 claim 所有接口（Linux）
+    if let Ok(cfg) = dev.active_config_descriptor() {
+        for i in 0..cfg.num_interfaces() {
+            if handle.kernel_driver_active(i).unwrap_or(false) {
+                let _ = handle.detach_kernel_driver(i);
             }
+            let _ = handle.claim_interface(i);
         }
-    });
+    }
 
     guard.handle = Some(handle);
     Ok(())
@@ -108,7 +95,7 @@ fn hid_connect(window: Window, state: State<'_, AppState>) -> Result<(), String>
 #[command]
 fn hid_disconnect(state: State<'_, AppState>) -> Result<(), String> {
     let mut guard = dev_guard(&state);
-    if let Some(mut h) = guard.handle.take() {
+    if let Some(h) = guard.handle.take() {
         let _ = h.release_interface(0);
         let _ = h.reset();
     }
@@ -134,7 +121,7 @@ fn hid_send(state: State<'_, AppState>, data: Vec<u8>) -> Result<Vec<u8>, String
         .map_err(|e| format!("write: {e}"))?;
 
     let mut resp = [0u8; REPORT_LEN];
-    let (n, _) = handle
+    let n = handle
         .read_bulk(0x81, &mut resp, Duration::from_millis(1000))
         .map_err(|e| format!("read: {e}"))?;
 
