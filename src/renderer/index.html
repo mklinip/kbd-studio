@@ -58,6 +58,7 @@
         <li data-view="performance"><span class="ic">◎</span> 触发与 RT</li>
         <li data-view="higher"><span class="ic">⌘</span> 高阶键</li>
         <li data-view="device"><span class="ic">⚙</span> 设备设置</li>
+        <li data-view="drivers"><span class="ic">◧</span> 驱动管理</li>
         <li data-view="console"><span class="ic">›_</span> 控制台</li>
       </ul>
 
@@ -212,6 +213,49 @@
             <button class="btn danger block" id="btn-reset">恢复出厂设置</button>
             <button class="btn danger block" id="btn-boot">进入 Bootloader</button>
           </div>
+        </div>
+      </section>
+
+
+      <!-- 驱动管理 -->
+      <section class="view" id="view-drivers">
+        <div class="glass card">
+          <div class="card-h">
+            <h3>驱动管理</h3>
+            <div class="driver-actions">
+              <button class="btn ghost sm" id="btn-driver-refresh">刷新仓库</button>
+              <button class="btn ghost sm" id="btn-driver-import">导入本地驱动</button>
+            </div>
+          </div>
+          <p class="hint">客户端不内置任何驱动。可从官方驱动仓库获取，或手动导入本地 zip。安装前会校验 SHA-256。</p>
+
+          <div class="driver-toolbar">
+            <input id="driver-search" class="mono" placeholder="搜索驱动名称 / 厂商 / 型号 / 标签…" />
+            <select id="driver-filter">
+              <option value="all">全部类型</option>
+              <option value="native-dll">原生 DLL</option>
+              <option value="webui">WebUI</option>
+              <option value="firmware">固件</option>
+            </select>
+          </div>
+
+          <div class="driver-status" id="driver-status">尚未加载驱动索引</div>
+          <div class="driver-list" id="driver-list"></div>
+        </div>
+
+        <div class="glass card" style="margin-top:14px">
+          <div class="card-h"><h3>已安装</h3>
+            <button class="btn ghost sm" id="btn-driver-scan">刷新已安装</button>
+          </div>
+          <div class="field">
+            <label>安装根目录</label>
+            <div class="dir-row">
+              <input id="driver-base-dir" class="mono" readonly placeholder="点击右侧按钮选择" />
+              <button class="btn ghost sm" id="btn-driver-pick-base">选择目录</button>
+            </div>
+          </div>
+          <div class="driver-status" id="installed-status">—</div>
+          <div class="driver-list" id="installed-list"></div>
         </div>
       </section>
 

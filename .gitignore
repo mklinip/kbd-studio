@@ -8,3 +8,7 @@ dist-release/
 *.rpm
 *.exe.bak
 shot-*.png
+
+# Tauri/Rust 构建产物
+src-tauri/target/
+src-tauri/Cargo.lock

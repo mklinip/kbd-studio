@@ -6,8 +6,12 @@ authors = ["MG63 Studio <kbd.studio@example.com>"]
 edition = "2021"
 
 [dependencies]
-tauri = { version = "2.0.0", features = ["dialog-all", "fs-all", "shell-all", "notification-all"] }
+tauri = { version = "2", features = [] }
 rusb = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+rfd = "0.15"
 
 [profile.release]
 lto = true
