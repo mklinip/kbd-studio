@@ -1,6 +1,6 @@
 {
   "productName": "KBD Studio",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "identifier": "cn.kbd.studio",
   "build": {
     "frontendDist": "../src/renderer",

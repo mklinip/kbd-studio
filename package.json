@@ -1,6 +1,6 @@
 {
   "name": "kbd-studio",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "KBD Studio — 极简 WebHID 键盘调试客户端（离线，无登录/无更新/无联网）",
   "private": true,
   "scripts": {

@@ -46,7 +46,9 @@ jobs:
 
       - name: 打包 RPM
         run: |
-          VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "1.1.0")
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ -z "$VERSION" ] || [ "$VERSION" = "$GITHUB_REF_NAME" ] && \
+            VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "0.0.0")
           TOPDIR="$RUNNER_TEMP/rpmbuild"
           mkdir -p "$TOPDIR"/{SPECS,BUILD,RPMS,SOURCES,SRPMS}
           sed "s/^Version:.*/Version:        $VERSION/" \
@@ -103,7 +105,9 @@ jobs:
       - name: 打包 NSIS 安装包
         shell: bash
         run: |
-          VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "1.1.0")
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ -z "$VERSION" ] || [ "$VERSION" = "$GITHUB_REF_NAME" ] && \
+            VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "0.0.0")
           BUILD="$RUNNER_TEMP/nsis"
           mkdir -p "$BUILD"
           cp dist-release/*.exe "$BUILD/kbd-studio.exe"

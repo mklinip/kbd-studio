@@ -11,10 +11,10 @@ SetCompressorDictSize 64
 
 !define APP_NAME        "KBD Studio"
 !define APP_ID          "cn.kbd.studio"
-!define APP_VERSION     "1.1.0"
+!define APP_VERSION     "1.2.0"
 !define APP_PUBLISHER   "KBD Studio"
 !define APP_EXE         "kbd-studio.exe"
-!define OUT_FILE        "kbd-studio-setup-1.1.0.exe"
+!define OUT_FILE        "kbd-studio-setup-1.2.0.exe"
 
 Name "${APP_NAME}"
 OutFile "${OUT_FILE}"
@@ -24,12 +24,12 @@ RequestExecutionLevel user
 ShowInstDetails show
 ShowUnInstDetails show
 
-VIProductVersion "1.1.0.0"
+VIProductVersion "1.2.0.0"
 VIAddVersionKey "ProductName"     "${APP_NAME}"
 VIAddVersionKey "CompanyName"     "${APP_PUBLISHER}"
 VIAddVersionKey "FileDescription" "键盘离线调试工具（Tauri）"
-VIAddVersionKey "FileVersion"     "1.1.0.0"
-VIAddVersionKey "ProductVersion"  "1.1.0"
+VIAddVersionKey "FileVersion"     "1.2.0.0"
+VIAddVersionKey "ProductVersion"  "1.2.0"
 VIAddVersionKey "LegalCopyright"  "MIT License"
 
 ; ---- 界面 ----

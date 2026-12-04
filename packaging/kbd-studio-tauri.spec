@@ -1,5 +1,5 @@
 Name:           kbd-studio
-Version:        1.1.0
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        极简 WebHID 键盘调试客户端（Tauri 版）
 License:        MIT
