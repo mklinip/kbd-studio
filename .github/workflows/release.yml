@@ -40,6 +40,13 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: 校验 Cargo.lock
+        run: |
+          test -f src-tauri/Cargo.lock || {
+            echo "::error::缺少 Cargo.lock，--locked 构建将失败"; exit 1;
+          }
+          head -5 src-tauri/Cargo.lock
+
       - name: 构建 release 二进制
         working-directory: src-tauri
         run: cargo build --release --locked
@@ -86,8 +93,17 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: 校验 Cargo.lock
+        run: |
+          test -f src-tauri/Cargo.lock || {
+            echo "::error::缺少 Cargo.lock，--locked 构建将失败"; exit 1;
+          }
+
       - name: 构建 release exe
         working-directory: src-tauri
+        env:
+          # Windows runner 自带 MSVC，无需 cargo-xwin
+          CARGO_BUILD_RUSTFLAGS: ""
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
 
       - name: 收集 exe

@@ -11,7 +11,7 @@ shot-*.png
 
 # Tauri/Rust 构建产物
 src-tauri/target/
-src-tauri/Cargo.lock
+# 注意：Cargo.lock 必须入库（CI 使用 --locked 构建）
 
 # Tauri 生成目录
 src-tauri/gen/
