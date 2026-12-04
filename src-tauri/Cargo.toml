@@ -5,11 +5,6 @@ description = "极简 WebHID 键盘调试客户端（离线，无登录/无更�
 authors = ["MG63 Studio <kbd.studio@example.com>"]
 edition = "2021"
 
-[[bin]]
-name = "kbd-studio"
-path = "src/main.rs"
-windows_subsystem = "windows"
-
 [dependencies]
 tauri = { version = "2", features = ["custom-protocol"] }
 rusb = "0.9"

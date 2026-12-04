@@ -458,7 +458,34 @@ logLine('info', `已注册设备 profile: ${listProfiles().map((p) => p.name).jo
 // 驱动管理
 // ---------------------------------------------------------------------------
 const DEFAULT_DRIVER_INDEX = 'https://raw.githubusercontent.com/mklinip/kbd-studio-drivers/main/index.json';
-const REPO_RAW = 'https://raw.githubusercontent.com/mklinip/kbd-studio-drivers/main/';
+const DRIVER_SOURCE_KEY = 'driver-index-source';
+
+/** 内置索引源预设 */
+const SOURCE_PRESETS = [
+  { id: 'official', label: '官方仓库', url: DEFAULT_DRIVER_INDEX },
+  {
+    id: 'jsdelivr',
+    label: 'jsDelivr CDN（国内加速）',
+    url: 'https://cdn.jsdelivr.net/gh/mklinip/kbd-studio-drivers@main/index.json',
+  },
+  {
+    id: 'ghproxy',
+    label: 'ghproxy 镜像',
+    url: 'https://ghproxy.net/https://raw.githubusercontent.com/mklinip/kbd-studio-drivers/main/index.json',
+  },
+];
+
+/** 当前索引源地址 */
+function currentIndexUrl() {
+  const saved = localStorage.getItem(DRIVER_SOURCE_KEY);
+  return saved || DEFAULT_DRIVER_INDEX;
+}
+
+/** 由索引地址推导仓库根（用于拼接驱动包相对路径） */
+function repoRawBase(url) {
+  // .../main/index.json  → .../main/
+  return url.replace(/index\.json\s*$/, '');
+}
 
 let allDrivers = [];
 let deviceMap = [];
@@ -553,7 +580,10 @@ function updateDeviceMatch() {
 async function loadDriverIndex() {
   driverStatus('正在获取驱动索引…');
   try {
-    const raw = await invoke('driver_fetch_index', { url: DEFAULT_DRIVER_INDEX });
+    const raw = await invoke('driver_fetch_index', {
+      url: currentIndexUrl(),
+      fallbacks: SOURCE_PRESETS.map((p) => p.url),
+    });
     const idx = JSON.parse(raw);
     allDrivers = Array.isArray(idx.drivers) ? idx.drivers : [];
     deviceMap = Array.isArray(idx.deviceMap) ? idx.deviceMap : [];
@@ -804,7 +834,7 @@ async function installDriver(d, el) {
     }
     toast(`正在下载 ${d.name}…`, 'info');
 
-    const url = d.path.startsWith('http') ? d.path : REPO_RAW + d.path;
+    const url = d.path.startsWith('http') ? d.path : repoRawBase(currentIndexUrl()) + d.path;
     const fileName = d.path.split('/').pop();
 
     if (el) setProgress(el, 30, '下载中…');
@@ -936,7 +966,7 @@ async function batchInstall() {
         setProgress(el, 0, `(${i + 1}/${targets.length}) 准备中…`);
         appendLog(el, `批量安装 ${i + 1}/${targets.length}: ${d.name} v${d.version}`);
       }
-      const url = d.path.startsWith('http') ? d.path : REPO_RAW + d.path;
+      const url = d.path.startsWith('http') ? d.path : repoRawBase(currentIndexUrl()) + d.path;
       const fileName = d.path.split('/').pop();
 
       if (el) setProgress(el, 30, '下载中…');
@@ -1028,6 +1058,128 @@ async function checkAllUpdates() {
   toast(`发现 ${updates.length} 个可更新驱动，已勾选，可点「批量安装」升级`, 'warn', 4200);
 }
 
+// ---------------------------------------------------------------------------
+// 索引源设置
+// ---------------------------------------------------------------------------
+
+function renderSourcePresets() {
+  const box = $('source-presets');
+  if (!box) return;
+  box.innerHTML = '';
+  const cur = currentIndexUrl();
+
+  SOURCE_PRESETS.forEach((p) => {
+    const btn = document.createElement('button');
+    btn.className = 'btn ghost sm' + (p.url === cur ? ' active' : '');
+    btn.textContent = p.label;
+    btn.title = p.url;
+    btn.onclick = () => applySource(p.url, p.label);
+    box.appendChild(btn);
+  });
+
+  // 当前自定义源也显示为一个按钮，便于识别
+  const presetUrls = SOURCE_PRESETS.map((x) => x.url);
+  if (!presetUrls.includes(cur)) {
+    const btn = document.createElement('button');
+    btn.className = 'btn ghost sm active';
+    btn.textContent = '自定义源';
+    btn.title = cur;
+    box.appendChild(btn);
+  }
+}
+
+function updateSourceLabel() {
+  const el = $('source-current');
+  const input = $('source-url');
+  const cur = currentIndexUrl();
+  if (input && document.activeElement !== input) input.value = cur;
+
+  if (el) {
+    const preset = SOURCE_PRESETS.find((p) => p.url === cur);
+    if (preset) {
+      el.textContent = preset.label;
+      el.title = cur;
+    } else {
+      try {
+        const u = new URL(cur);
+        el.textContent = '自定义：' + u.host;
+      } catch {
+        el.textContent = '自定义源';
+      }
+      el.title = cur;
+    }
+  }
+}
+
+/** 应用索引源：先校验连通性，通过后持久化并重新加载 */
+async function applySource(url, label) {
+  const target = (url || '').trim();
+  if (!target) { toast('请输入索引地址', 'warn'); return; }
+
+  if (!/^https?:\/\//i.test(target)) {
+    toast('地址必须以 http:// 或 https:// 开头', 'warn');
+    return;
+  }
+
+  toast('正在校验索引源…', 'info');
+  driverStatus(`正在校验：${target}`);
+
+  try {
+    const raw = await invoke('driver_fetch_index', {
+      url: target,
+      fallbacks: [],
+    });
+    let idx;
+    try {
+      idx = JSON.parse(raw);
+    } catch {
+      toast('索引不是合法 JSON', 'err');
+      driverStatus('校验失败：不是合法 JSON');
+      return;
+    }
+    if (!Array.isArray(idx.drivers)) {
+      toast('索引缺少 drivers 字段，格式不符', 'err');
+      driverStatus('校验失败：缺少 drivers 字段');
+      return;
+    }
+
+    // 校验通过 → 持久化
+    if (target === DEFAULT_DRIVER_INDEX) localStorage.removeItem(DRIVER_SOURCE_KEY);
+    else localStorage.setItem(DRIVER_SOURCE_KEY, target);
+
+    allDrivers = idx.drivers;
+    deviceMap = Array.isArray(idx.deviceMap) ? idx.deviceMap : [];
+    const modelCount = deviceMap.reduce((n, g) => n + (g.models || []).length, 0);
+
+    updateSourceLabel();
+    renderSourcePresets();
+    renderDrivers();
+    updateDeviceMatch();
+
+    driverStatus(
+      `已切换索引源${label ? `（${label}）` : ''} · ${allDrivers.length} 个驱动`
+      + (modelCount ? ` · ${modelCount} 个型号` : '')
+    );
+    toast(`索引源已切换到 ${label || '自定义地址'}`, 'ok');
+
+    // 切换后刷新已安装状态
+    if (baseDir()) await refreshInstalled();
+  } catch (e) {
+    const m = e?.message || String(e);
+    toast('索引源校验失败：' + m, 'err', 4200);
+    driverStatus('校验失败：' + m);
+  }
+}
+
+/** 恢复为官方默认源 */
+async function resetSource() {
+  localStorage.removeItem(DRIVER_SOURCE_KEY);
+  updateSourceLabel();
+  renderSourcePresets();
+  await loadDriverIndex();
+  toast('已恢复官方索引源', 'ok');
+}
+
 // 事件绑定
 if ($('btn-driver-refresh')) $('btn-driver-refresh').onclick = loadDriverIndex;
 if ($('btn-driver-import')) $('btn-driver-import').onclick = importLocalDriver;
@@ -1047,6 +1199,20 @@ if ($('batch-all')) {
 if ($('btn-batch-install')) $('btn-batch-install').onclick = batchInstall;
 if ($('btn-batch-uninstall')) $('btn-batch-uninstall').onclick = batchUninstall;
 if ($('btn-batch-check-update')) $('btn-batch-check-update').onclick = checkAllUpdates;
+
+// 索引源
+if ($('btn-source-apply')) {
+  $('btn-source-apply').onclick = () => applySource($('source-url')?.value);
+}
+if ($('source-url')) {
+  $('source-url').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('btn-source-apply')?.click();
+  });
+}
+
+// 初始化索引源显示
+updateSourceLabel();
+renderSourcePresets();
 
 // 恢复上次选择的安装目录
 const savedBase = localStorage.getItem('driver-base-dir');

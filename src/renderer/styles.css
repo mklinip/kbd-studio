@@ -653,3 +653,49 @@ select option { background: #151922; color: var(--fg); }
   gap: 2px;
   min-width: 0;
 }
+
+/* ---------- 索引源设置 ---------- */
+.source-panel {
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255,255,255,.03);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.source-panel > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background .16s;
+}
+.source-panel > summary::-webkit-details-marker { display: none; }
+.source-panel > summary::before {
+  content: '▸';
+  font-size: 10px;
+  color: var(--fg-faint);
+  transition: transform .16s;
+}
+.source-panel[open] > summary::before { transform: rotate(90deg); }
+.source-panel > summary:hover { background: rgba(255,255,255,.04); }
+.source-title { font-size: 12.5px; color: var(--fg-dim); }
+.source-current {
+  font-size: 11.5px;
+  color: var(--accent);
+  margin-left: auto;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-body { padding: 4px 14px 14px; }
+.source-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.source-presets .btn { font-size: 11.5px; padding: 5px 11px; }
+.source-presets .btn.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-color: transparent;
+  color: #fff;
+}

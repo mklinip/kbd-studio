@@ -135,22 +135,47 @@ fn hid_send(state: State<'_, AppState>, data: Vec<u8>) -> Result<Vec<u8>, String
 // ---------------------------------------------------------------------------
 
 /// 获取驱动索引 JSON
+///
+/// - `url` 指定源地址；为空则使用内置默认源
+/// - `fallbacks` 可选备用源，主源失败时依次尝试
 #[command]
-fn driver_fetch_index(url: Option<String>) -> Result<String, String> {
-    let url = url.unwrap_or_else(|| DEFAULT_DRIVER_INDEX.to_string());
+fn driver_fetch_index(
+    url: Option<String>,
+    fallbacks: Option<Vec<String>>,
+) -> Result<String, String> {
+    let primary = url.unwrap_or_else(|| DEFAULT_DRIVER_INDEX.to_string());
+    let mut candidates = vec![primary];
+    if let Some(fb) = fallbacks {
+        for u in fb {
+            let t = u.trim().to_string();
+            if !t.is_empty() && !candidates.contains(&t) {
+                candidates.push(t);
+            }
+        }
+    }
+
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(30))
+        .user_agent("KBD-Studio/1.0")
         .build()
         .map_err(|e| format!("http client: {e}"))?;
-    let resp = client
-        .get(&url)
-        .header("User-Agent", "KBD-Studio/1.0")
-        .send()
-        .map_err(|e| format!("fetch index: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("index http {}", resp.status()));
+
+    let mut errors: Vec<String> = Vec::new();
+    for u in candidates.iter() {
+        match client.get(u).send() {
+            Ok(resp) if resp.status().is_success() => {
+                match resp.text() {
+                    Ok(txt) if !txt.trim().is_empty() => return Ok(txt),
+                    Ok(_) => errors.push(format!("{u}: 内容为空")),
+                    Err(e) => errors.push(format!("{u}: 读取失败 {e}")),
+                }
+            }
+            Ok(resp) => errors.push(format!("{u}: HTTP {}", resp.status())),
+            Err(e) => errors.push(format!("{u}: 请求失败 {e}")),
+        }
     }
-    resp.text().map_err(|e| format!("read index: {e}"))
+
+    Err(format!("所有索引源均不可用\n{}", errors.join("\n")))
 }
 
 fn sha256_file(path: &Path) -> Result<String, String> {
