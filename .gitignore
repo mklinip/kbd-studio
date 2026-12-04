@@ -1,20 +1,14 @@
+# 构建产物
 node_modules/
 dist/
-*.log
-.DS_Store
-Thumbs.db
-electron-builder-effective-config.yaml
 dist-release/
-*.rpm
-*.exe.bak
-shot-*.png
-
-# Tauri/Rust 构建产物
 src-tauri/target/
-# 注意：Cargo.lock 必须入库（CI 使用 --locked 构建）
-
-# Tauri 生成目录
 src-tauri/gen/
 
-# 签名密钥（绝不提交）
+# 签名密钥
 .signing/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.log
