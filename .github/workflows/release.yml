@@ -116,7 +116,17 @@ jobs:
              dist-release/kbd-studio-win-x64.exe
 
       - name: 安装 NSIS
-        run: choco install nsis -y --no-progress
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          $nsis = "C:\Program Files (x86)\NSIS"
+          if (Test-Path "$nsis\makensis.exe") {
+            Add-Content -Path $env:GITHUB_PATH -Value $nsis
+            Write-Host "NSIS 已加入 PATH: $nsis"
+          } else {
+            Write-Error "未找到 makensis.exe"
+            exit 1
+          }
 
       - name: 打包 NSIS 安装包
         shell: bash
@@ -158,7 +168,14 @@ jobs:
               -e "s/^!define OUT_FILE.*/!define OUT_FILE        \"kbd-studio-setup-$VERSION.exe\"/" \
               packaging/installer-tauri.nsi > "$BUILD/installer.nsi"
           cd "$BUILD"
-          makensis installer.nsi
+          if command -v makensis >/dev/null 2>&1; then
+            makensis installer.nsi
+          elif [ -x "/c/Program Files (x86)/NSIS/makensis.exe" ]; then
+            "/c/Program Files (x86)/NSIS/makensis.exe" installer.nsi
+          else
+            echo "::error::找不到 makensis"
+            exit 1
+          fi
           cp "kbd-studio-setup-$VERSION.exe" "$GITHUB_WORKSPACE/dist-release/"
 
       - name: 打包 MSI（仅 Windows runner 可行）
