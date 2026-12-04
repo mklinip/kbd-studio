@@ -464,6 +464,7 @@ let allDrivers = [];
 let deviceMap = [];
 let installedIds = [];
 let installedVersions = {};
+const selectedIds = new Set();
 
 const driverStatus = (t) => { const el = $('driver-status'); if (el) el.textContent = t; };
 const installedStatus = (t) => { const el = $('installed-status'); if (el) el.textContent = t; };
@@ -596,11 +597,16 @@ function renderDrivers() {
     // 型号匹配高亮
     const isMatched = currentMatch && currentMatch.driver === d.id;
 
+    if (selectedIds.has(d.id)) el.classList.add('selected');
+
     el.innerHTML = `
       <div class="driver-item-head">
-        <div>
-          <div class="driver-item-title"></div>
-          <div class="driver-item-meta"></div>
+        <div class="driver-item-head-left">
+          <input type="checkbox" class="driver-select" />
+          <div>
+            <div class="driver-item-title"></div>
+            <div class="driver-item-meta"></div>
+          </div>
         </div>
         <div class="driver-item-actions"></div>
       </div>
@@ -611,6 +617,15 @@ function renderDrivers() {
         <span class="driver-progress-text"></span>
       </div>
       <pre class="driver-log" style="display:none"></pre>`;
+
+    const cb = el.querySelector('.driver-select');
+    cb.checked = selectedIds.has(d.id);
+    cb.onchange = () => {
+      if (cb.checked) selectedIds.add(d.id);
+      else selectedIds.delete(d.id);
+      el.classList.toggle('selected', cb.checked);
+      updateBatchBar();
+    };
 
     const title = el.querySelector('.driver-item-title');
     title.textContent = d.name;
@@ -670,6 +685,7 @@ function renderDrivers() {
     }
     list.appendChild(el);
   });
+  updateBatchBar();
 }
 
 function setProgress(el, pct, text) {
@@ -846,6 +862,172 @@ async function importLocalDriver() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 批量操作
+// ---------------------------------------------------------------------------
+
+function visibleDriverRows() {
+  const q = ($('driver-search')?.value || '').trim();
+  const type = ($('driver-filter')?.value || 'all');
+  return allDrivers.filter((d) => matchesQuery(d, q, type));
+}
+
+function updateBatchBar() {
+  const info = $('batch-info');
+  const bi = $('btn-batch-install');
+  const bu = $('btn-batch-uninstall');
+  const all = $('batch-all');
+  if (!info) return;
+
+  const rows = visibleDriverRows();
+  const n = selectedIds.size;
+  info.textContent = n ? `已选择 ${n} 项` : '未选择';
+
+  // 同步全选框状态
+  if (all) {
+    const visibleSelected = rows.filter((d) => selectedIds.has(d.id)).length;
+    all.checked = rows.length > 0 && visibleSelected === rows.length;
+    all.indeterminate = visibleSelected > 0 && visibleSelected < rows.length;
+  }
+
+  const selectedArr = [...selectedIds];
+  const canInstall = selectedArr.some((id) => {
+    const d = allDrivers.find((x) => x.id === id);
+    if (!d) return false;
+    if (!installedIds.includes(id)) return true;
+    const v = installedVersions[id];
+    return v && cmpVersion(d.version, v) > 0;
+  });
+  const canUninstall = selectedArr.some((id) => installedIds.includes(id));
+
+  if (bi) bi.disabled = !canInstall;
+  if (bu) bu.disabled = !canUninstall;
+}
+
+async function batchInstall() {
+  const base = baseDir();
+  if (!base) { toast('请先选择安装根目录', 'warn'); return; }
+
+  const targets = [...selectedIds].filter((id) => {
+    const d = allDrivers.find((x) => x.id === id);
+    if (!d) return false;
+    if (!installedIds.includes(id)) return true;
+    const v = installedVersions[id];
+    return v && cmpVersion(d.version, v) > 0;
+  }).map((id) => allDrivers.find((x) => x.id === id)).filter(Boolean);
+
+  if (!targets.length) { toast('所选项目无需安装或升级', 'warn'); return; }
+  if (!confirm(`将安装/升级 ${targets.length} 个驱动，是否继续？`)) return;
+
+  let ok = 0;
+  let fail = 0;
+  const errors = [];
+
+  toast(`开始批量安装 ${targets.length} 个驱动…`, 'info');
+
+  for (let i = 0; i < targets.length; i++) {
+    const d = targets[i];
+    // 找到对应 DOM 节点显示进度
+    const el = [...document.querySelectorAll('.driver-item')]
+      .find((x) => x.querySelector('.driver-item-title')?.textContent?.startsWith(d.name));
+
+    try {
+      if (el) {
+        setProgress(el, 0, `(${i + 1}/${targets.length}) 准备中…`);
+        appendLog(el, `批量安装 ${i + 1}/${targets.length}: ${d.name} v${d.version}`);
+      }
+      const url = d.path.startsWith('http') ? d.path : REPO_RAW + d.path;
+      const fileName = d.path.split('/').pop();
+
+      if (el) setProgress(el, 30, '下载中…');
+      const zipPath = await invoke('driver_download', {
+        url, filename: fileName, sha256: d.sha256 || null,
+      });
+
+      if (el) setProgress(el, 70, '解压中…');
+      const target = `${base}/${d.id}`;
+      await invoke('driver_install_versioned', {
+        zipPath, installDir: target, version: d.version,
+      });
+
+      if (el) { setProgress(el, 100, '完成'); appendLog(el, '安装成功'); }
+      ok++;
+    } catch (e) {
+      const m = e?.message || String(e);
+      if (el) { setProgress(el, 100, '失败'); appendLog(el, `失败: ${m}`); }
+      errors.push(`${d.name}: ${m}`);
+      fail++;
+    }
+  }
+
+  await refreshInstalled();
+
+  if (fail === 0) {
+    toast(`批量安装完成：成功 ${ok} 个`, 'ok', 3200);
+  } else {
+    toast(`批量安装结束：成功 ${ok} 个 / 失败 ${fail} 个`, 'err', 4200);
+    console.warn('[batch-install] 失败详情:', errors);
+    errors.slice(0, 3).forEach((e) => logLine('err', e));
+  }
+}
+
+async function batchUninstall() {
+  const base = baseDir();
+  if (!base) { toast('请先选择安装根目录', 'warn'); return; }
+
+  const targets = [...selectedIds].filter((id) => installedIds.includes(id));
+  if (!targets.length) { toast('所选项目均未安装', 'warn'); return; }
+  if (!confirm(`将卸载 ${targets.length} 个驱动，此操作不可撤销，是否继续？\n\n`
+      + targets.map((id) => `· ${id}`).join('\n'))) return;
+
+  let ok = 0;
+  let fail = 0;
+  for (const id of targets) {
+    try {
+      await invoke('driver_uninstall', { installDir: `${base}/${id}` });
+      selectedIds.delete(id);
+      ok++;
+    } catch (e) {
+      fail++;
+      logLine('err', `卸载 ${id} 失败: ${e?.message || e}`);
+    }
+  }
+
+  await refreshInstalled();
+  if (fail === 0) toast(`已卸载 ${ok} 个驱动`, 'ok');
+  else toast(`卸载结束：成功 ${ok} / 失败 ${fail}`, 'err', 4200);
+}
+
+/** 检查全部更新：标记出有新版可升级的驱动 */
+async function checkAllUpdates() {
+  if (!allDrivers.length) {
+    await loadDriverIndex();
+    return;
+  }
+  if (!baseDir()) { toast('请先选择安装根目录', 'warn'); return; }
+  await refreshInstalled();
+
+  const updates = installedIds.filter((id) => {
+    const d = allDrivers.find((x) => x.id === id);
+    const v = installedVersions[id];
+    return d && v && cmpVersion(d.version, v) > 0;
+  });
+
+  if (!updates.length) {
+    toast('全部驱动均为最新版本', 'ok');
+    driverStatus(`已检查：${installedIds.length} 个已安装驱动均为最新`);
+    return;
+  }
+
+  // 自动选中可升级项
+  selectedIds.clear();
+  updates.forEach((id) => selectedIds.add(id));
+  renderDrivers();
+
+  driverStatus(`发现 ${updates.length} 个可更新的驱动，已自动勾选`);
+  toast(`发现 ${updates.length} 个可更新驱动，已勾选，可点「批量安装」升级`, 'warn', 4200);
+}
+
 // 事件绑定
 if ($('btn-driver-refresh')) $('btn-driver-refresh').onclick = loadDriverIndex;
 if ($('btn-driver-import')) $('btn-driver-import').onclick = importLocalDriver;
@@ -853,6 +1035,18 @@ if ($('btn-driver-pick-base')) $('btn-driver-pick-base').onclick = pickBaseDir;
 if ($('btn-driver-scan')) $('btn-driver-scan').onclick = refreshInstalled;
 if ($('driver-search')) $('driver-search').oninput = renderDrivers;
 if ($('driver-filter')) $('driver-filter').onchange = renderDrivers;
+
+if ($('batch-all')) {
+  $('batch-all').onchange = (e) => {
+    const rows = visibleDriverRows();
+    if (e.target.checked) rows.forEach((d) => selectedIds.add(d.id));
+    else rows.forEach((d) => selectedIds.delete(d.id));
+    renderDrivers();
+  };
+}
+if ($('btn-batch-install')) $('btn-batch-install').onclick = batchInstall;
+if ($('btn-batch-uninstall')) $('btn-batch-uninstall').onclick = batchUninstall;
+if ($('btn-batch-check-update')) $('btn-batch-check-update').onclick = checkAllUpdates;
 
 // 恢复上次选择的安装目录
 const savedBase = localStorage.getItem('driver-base-dir');

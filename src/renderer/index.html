@@ -241,6 +241,18 @@
             </select>
           </div>
 
+          <div class="batch-bar" id="batch-bar">
+            <label class="batch-check">
+              <input type="checkbox" id="batch-all" /> 全选
+            </label>
+            <span class="batch-info" id="batch-info">未选择</span>
+            <div class="batch-actions">
+              <button class="btn ghost sm" id="btn-batch-check-update">检查全部更新</button>
+              <button class="btn primary sm" id="btn-batch-install" disabled>批量安装</button>
+              <button class="btn danger sm" id="btn-batch-uninstall" disabled>批量卸载</button>
+            </div>
+          </div>
+
           <div class="driver-status" id="driver-status">尚未加载驱动索引</div>
           <div class="driver-list" id="driver-list"></div>
         </div>
