@@ -193,7 +193,7 @@ function setConnected(on, info) {
     ? `VID 0x${(info?.vendorId ?? DEVICE.VID).toString(16)} · PID 0x${(info?.productId ?? DEVICE.PID).toString(16)}`
     : '点击下方按钮连接键盘';
   $('btn-connect').disabled = on;
-  $('btn-connect').innerHTML = on ? '<span class="ic">✓</span> 已连接' : '<span class="ic">＋</span> 连接设备';
+  $('btn-connect').textContent = on ? '已连接' : '连接设备';
   if (on) {
     $('i-name').textContent = info?.productName || DEVICE.NAME;
     $('i-vid').textContent = `0x${(info?.vendorId ?? 0).toString(16).padStart(4, '0')} : 0x${(info?.productId ?? 0).toString(16).padStart(4, '0')}`;

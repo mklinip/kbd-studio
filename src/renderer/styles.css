@@ -221,12 +221,6 @@ body {
   transition: all 0.16s;
   border: 1px solid transparent;
 }
-.nav li .ic {
-  width: 18px;
-  text-align: center;
-  font-size: 13px;
-  opacity: 0.8;
-}
 .nav li:hover { background: rgba(255,255,255,0.055); color: var(--fg); }
 .nav li.active {
   background: linear-gradient(90deg, rgba(90,169,255,.20), rgba(160,107,255,.10));
