@@ -242,6 +242,19 @@ fn driver_install(zip_path: String, install_dir: String) -> Result<String, Strin
     Ok(format!("已解压 {n} 个文件到 {}", dir.display()))
 }
 
+/// 安装驱动并记录版本（供升级检测）
+#[command]
+fn driver_install_versioned(
+    zip_path: String,
+    install_dir: String,
+    version: String,
+) -> Result<String, String> {
+    let msg = driver_install(zip_path, install_dir.clone())?;
+    let vf = PathBuf::from(&install_dir).join(".kbd-version");
+    fs::write(&vf, version.trim()).map_err(|e| format!("write {vf:?}: {e}"))?;
+    Ok(msg)
+}
+
 /// 导入本地 zip 并安装
 #[command]
 fn driver_import(zip_path: String, install_dir: String) -> Result<String, String> {
@@ -273,6 +286,32 @@ fn driver_list_installed(base_dir: String) -> Result<Vec<String>, String> {
         }
     }
     out.sort();
+    Ok(out)
+}
+
+/// 读取已安装驱动的本地版本（目录内 .kbd-version 文件）
+#[command]
+fn driver_installed_meta(base_dir: String) -> Result<std::collections::HashMap<String, String>, String> {
+    use std::collections::HashMap;
+    let base = PathBuf::from(&base_dir);
+    let mut out = HashMap::new();
+    if !base.exists() {
+        return Ok(out);
+    }
+    let rd = fs::read_dir(&base).map_err(|e| format!("read {base_dir}: {e}"))?;
+    for e in rd.flatten() {
+        if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let id = e.file_name().to_string_lossy().to_string();
+        let vf = e.path().join(".kbd-version");
+        if let Ok(txt) = fs::read_to_string(&vf) {
+            let v = txt.trim().to_string();
+            if !v.is_empty() {
+                out.insert(id, v);
+            }
+        }
+    }
     Ok(out)
 }
 
@@ -313,6 +352,8 @@ fn main() {
             driver_import,
             driver_uninstall,
             driver_list_installed,
+            driver_installed_meta,
+            driver_install_versioned,
             pick_directory,
             pick_zip_file,
         ])

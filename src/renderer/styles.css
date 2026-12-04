@@ -559,3 +559,54 @@ select option { background: #151922; color: var(--fg); }
 .dir-row { display: flex; gap: 10px; }
 .dir-row input { flex: 1; }
 .empty-hint { text-align: center; color: var(--fg-faint); font-size: 12.5px; padding: 22px 0; }
+
+/* ---------- 驱动管理增强 ---------- */
+.driver-match {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, rgba(70,224,138,.10), rgba(90,169,255,.06));
+  border: 1px solid rgba(70,224,138,.28);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.driver-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255,255,255,.07);
+  overflow: visible;
+  position: relative;
+}
+.driver-progress-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  transition: width .25s ease;
+}
+.driver-progress-text {
+  font-size: 11px;
+  color: var(--fg-faint);
+  white-space: nowrap;
+}
+.driver-log {
+  display: none;
+  margin-top: 10px;
+  padding: 10px 12px;
+  max-height: 150px;
+  overflow: auto;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--fg-dim);
+  background: rgba(0,0,0,.28);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}

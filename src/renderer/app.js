@@ -461,7 +461,9 @@ const DEFAULT_DRIVER_INDEX = 'https://raw.githubusercontent.com/mklinip/kbd-stud
 const REPO_RAW = 'https://raw.githubusercontent.com/mklinip/kbd-studio-drivers/main/';
 
 let allDrivers = [];
+let deviceMap = [];
 let installedIds = [];
+let installedVersions = {};
 
 const driverStatus = (t) => { const el = $('driver-status'); if (el) el.textContent = t; };
 const installedStatus = (t) => { const el = $('installed-status'); if (el) el.textContent = t; };
@@ -478,17 +480,90 @@ function baseDir() {
   return el ? el.value.trim() : '';
 }
 
+/** 版本比较：返回 1 表示 a>b，0 相等，-1 表示 a<b */
+function cmpVersion(a, b) {
+  const pa = String(a || '0').split(/[.\-]/).map((x) => parseInt(x, 10) || 0);
+  const pb = String(b || '0').split(/[.\-]/).map((x) => parseInt(x, 10) || 0);
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    const x = pa[i] ?? 0;
+    const y = pb[i] ?? 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+/** 根据 VID/PID 查找匹配的型号与推荐驱动 */
+function matchDevice(vid, pid) {
+  if (vid == null || pid == null) return null;
+  for (const group of deviceMap) {
+    if (group.vid !== vid) continue;
+    const model = (group.models || []).find((m) => m.pid === pid);
+    if (model) return { vendor: group.vendor, ...model };
+  }
+  return null;
+}
+
+/** 当前连接设备的匹配信息（由 setConnected 更新） */
+let currentMatch = null;
+
+function updateDeviceMatch() {
+  const box = $('driver-match');
+  if (!box) return;
+  const info = dev.deviceInfo;
+  if (!info) {
+    box.style.display = 'none';
+    currentMatch = null;
+    return;
+  }
+  currentMatch = matchDevice(info.vendorId, info.productId);
+  if (!currentMatch) {
+    box.style.display = 'block';
+    box.innerHTML = '<b>未识别的设备</b>：当前 VID/PID 不在驱动仓库的型号表中。';
+    return;
+  }
+  const drv = allDrivers.find((d) => d.id === currentMatch.driver);
+  box.style.display = 'block';
+  box.innerHTML = '';
+  const title = document.createElement('div');
+  title.innerHTML = `<b>已识别：${currentMatch.vendor} ${currentMatch.name}</b>`
+    + ` <span class="mono" style="color:var(--fg-faint)">`
+    + `VID ${currentMatch.vidHex} · PID ${currentMatch.pidHex} · 协议族 ${currentMatch.family}</span>`;
+  box.appendChild(title);
+  if (drv) {
+    const tip = document.createElement('div');
+    tip.style.marginTop = '6px';
+    tip.textContent = `推荐驱动：${drv.name} v${drv.version}`;
+    const btn = document.createElement('button');
+    btn.className = 'btn primary sm';
+    btn.style.marginTop = '8px';
+    btn.textContent = '安装推荐驱动';
+    btn.onclick = () => installDriver(drv);
+    box.appendChild(tip);
+    box.appendChild(btn);
+  } else {
+    const tip = document.createElement('div');
+    tip.style.marginTop = '6px';
+    tip.textContent = '该型号暂无关联驱动包（通常使用内置 HID 协议即可调试）。';
+    box.appendChild(tip);
+  }
+}
+
 async function loadDriverIndex() {
   driverStatus('正在获取驱动索引…');
   try {
     const raw = await invoke('driver_fetch_index', { url: DEFAULT_DRIVER_INDEX });
     const idx = JSON.parse(raw);
     allDrivers = Array.isArray(idx.drivers) ? idx.drivers : [];
-    driverStatus(`已加载 ${allDrivers.length} 个驱动 · 索引更新于 ${idx.updated || '未知'}`);
+    deviceMap = Array.isArray(idx.deviceMap) ? idx.deviceMap : [];
+    const modelCount = deviceMap.reduce((n, g) => n + (g.models || []).length, 0);
+    driverStatus(`已加载 ${allDrivers.length} 个驱动 · ${modelCount} 个型号 · 索引更新于 ${idx.updated || '未知'}`);
     renderDrivers();
+    updateDeviceMatch();
   } catch (e) {
     driverStatus('获取索引失败：' + (e?.message || e));
     allDrivers = [];
+    deviceMap = [];
     renderDrivers();
   }
 }
@@ -516,6 +591,11 @@ function renderDrivers() {
     const el = document.createElement('div');
     el.className = 'driver-item';
     const isInstalled = installedIds.includes(d.id);
+    const localVer = installedVersions[d.id];
+
+    // 型号匹配高亮
+    const isMatched = currentMatch && currentMatch.driver === d.id;
+
     el.innerHTML = `
       <div class="driver-item-head">
         <div>
@@ -525,11 +605,37 @@ function renderDrivers() {
         <div class="driver-item-actions"></div>
       </div>
       <div class="driver-item-desc"></div>
-      <div class="driver-tags"></div>`;
-    el.querySelector('.driver-item-title').textContent = d.name;
-    el.querySelector('.driver-item-meta').textContent =
-      `${d.vendor} · v${d.version} · ${d.type} · ${d.platform} · ${fmtSize(d.size)}`;
+      <div class="driver-tags"></div>
+      <div class="driver-progress" style="display:none">
+        <div class="driver-progress-bar"></div>
+        <span class="driver-progress-text"></span>
+      </div>
+      <pre class="driver-log" style="display:none"></pre>`;
+
+    const title = el.querySelector('.driver-item-title');
+    title.textContent = d.name;
+    if (isMatched) {
+      const b = document.createElement('span');
+      b.className = 'driver-tag';
+      b.style.marginLeft = '8px';
+      b.style.background = 'rgba(70,224,138,.16)';
+      b.style.color = 'var(--ok)';
+      b.style.borderColor = 'rgba(70,224,138,.4)';
+      b.textContent = '适用于当前设备';
+      title.appendChild(b);
+    }
+
+    // 版本状态
+    let verText = `${d.vendor} · v${d.version} · ${d.type} · ${d.platform} · ${fmtSize(d.size)}`;
+    if (isInstalled && localVer) {
+      const c = cmpVersion(d.version, localVer);
+      if (c > 0) verText += `　→ 已装 v${localVer}（可升级）`;
+      else if (c === 0) verText += `　→ 已装同版本`;
+      else verText += `　→ 已装 v${localVer}（更新）`;
+    }
+    el.querySelector('.driver-item-meta').textContent = verText;
     el.querySelector('.driver-item-desc').textContent = d.description || '';
+
     const tags = el.querySelector('.driver-tags');
     (d.tags || []).forEach((t) => {
       const s = document.createElement('span');
@@ -545,10 +651,14 @@ function renderDrivers() {
     });
 
     const actions = el.querySelector('.driver-item-actions');
+    let label = '安装';
+    if (isInstalled) {
+      label = localVer && cmpVersion(d.version, localVer) > 0 ? '升级' : '重新安装';
+    }
     const installBtn = document.createElement('button');
     installBtn.className = 'btn primary sm';
-    installBtn.textContent = isInstalled ? '重新安装' : '安装';
-    installBtn.onclick = () => installDriver(d);
+    installBtn.textContent = label;
+    installBtn.onclick = () => installDriver(d, el);
     actions.appendChild(installBtn);
 
     if (isInstalled) {
@@ -562,20 +672,60 @@ function renderDrivers() {
   });
 }
 
+function setProgress(el, pct, text) {
+  const box = el.querySelector('.driver-progress');
+  const bar = el.querySelector('.driver-progress-bar');
+  const t = el.querySelector('.driver-progress-text');
+  if (!box) return;
+  box.style.display = 'flex';
+  bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+  t.textContent = text || '';
+}
+
+function appendLog(el, msg) {
+  const pre = el.querySelector('.driver-log');
+  if (!pre) return;
+  pre.style.display = 'block';
+  const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  pre.textContent += `[${ts}] ${msg}\n`;
+  pre.scrollTop = pre.scrollHeight;
+}
+
 async function pickBaseDir() {
   const dir = await invoke('pick_directory', { title: '选择驱动安装根目录' });
   if (dir) {
     $('driver-base-dir').value = dir;
+    localStorage.setItem('driver-base-dir', dir);
     await refreshInstalled();
   }
 }
 
 async function refreshInstalled() {
   const base = baseDir();
-  if (!base) { installedStatus('请先选择安装根目录'); installedIds = []; renderDrivers(); renderInstalled(); return; }
+  if (!base) {
+    installedStatus('请先选择安装根目录');
+    installedIds = [];
+    installedVersions = {};
+    renderDrivers();
+    renderInstalled();
+    return;
+  }
   try {
     installedIds = await invoke('driver_list_installed', { baseDir: base });
-    installedStatus(`已安装 ${installedIds.length} 个驱动`);
+    installedVersions = {};
+    try {
+      const meta = await invoke('driver_installed_meta', { baseDir: base });
+      installedVersions = meta || {};
+    } catch { /* 旧后端可能没有该命令 */ }
+    const upgradable = installedIds.filter((id) => {
+      const d = allDrivers.find((x) => x.id === id);
+      const v = installedVersions[id];
+      return d && v && cmpVersion(d.version, v) > 0;
+    });
+    installedStatus(
+      `已安装 ${installedIds.length} 个驱动`
+      + (upgradable.length ? ` · ${upgradable.length} 个可升级` : '')
+    );
     renderDrivers();
     renderInstalled();
   } catch (e) {
@@ -593,6 +743,7 @@ function renderInstalled() {
   list.innerHTML = '';
   installedIds.forEach((id) => {
     const meta = allDrivers.find((d) => d.id === id);
+    const localVer = installedVersions[id];
     const el = document.createElement('div');
     el.className = 'driver-item';
     el.innerHTML = `
@@ -604,40 +755,72 @@ function renderInstalled() {
         <div class="driver-item-actions"></div>
       </div>`;
     el.querySelector('.driver-item-title').textContent = meta?.name || id;
-    el.querySelector('.driver-item-meta').textContent = `${baseDir()}/${id}`;
+    let metaText = `${baseDir()}/${id}`;
+    if (localVer) metaText += `　本地版本 v${localVer}`;
+    if (meta && localVer && cmpVersion(meta.version, localVer) > 0) {
+      metaText += `　远端 v${meta.version}`;
+    }
+    el.querySelector('.driver-item-meta').textContent = metaText;
+    const actions = el.querySelector('.driver-item-actions');
+    if (meta && localVer && cmpVersion(meta.version, localVer) > 0) {
+      const up = document.createElement('button');
+      up.className = 'btn primary sm';
+      up.textContent = `升级到 v${meta.version}`;
+      up.onclick = () => installDriver(meta, el);
+      actions.appendChild(up);
+    }
     const rm = document.createElement('button');
     rm.className = 'btn danger sm';
     rm.textContent = '卸载';
     rm.onclick = () => uninstallDriver(id);
-    el.querySelector('.driver-item-actions').appendChild(rm);
+    actions.appendChild(rm);
     list.appendChild(el);
   });
 }
 
-async function installDriver(d) {
+async function installDriver(d, el) {
   const base = baseDir();
   if (!base) { toast('请先选择安装根目录', 'warn'); return; }
   try {
+    if (el) {
+      setProgress(el, 0, '准备中…');
+      appendLog(el, `开始安装 ${d.name} v${d.version}`);
+    }
     toast(`正在下载 ${d.name}…`, 'info');
+
     const url = d.path.startsWith('http') ? d.path : REPO_RAW + d.path;
     const fileName = d.path.split('/').pop();
+
+    if (el) setProgress(el, 30, '下载中…');
     const zipPath = await invoke('driver_download', {
       url, filename: fileName, sha256: d.sha256 || null,
     });
-    toast('校验通过，正在解压…', 'info');
+    if (el) appendLog(el, 'SHA-256 校验通过');
+
+    if (el) setProgress(el, 70, '解压中…');
     const target = `${base}/${d.id}`;
-    const msg = await invoke('driver_install', { zipPath, installDir: target });
+    const msg = await invoke('driver_install_versioned', {
+      zipPath, installDir: target, version: d.version,
+    });
+    if (el) appendLog(el, msg);
+
+    if (el) setProgress(el, 100, '完成');
+    appendLogSafe(el, `已安装到 ${target}`);
     toast(msg, 'ok');
     await refreshInstalled();
   } catch (e) {
-    toast('安装失败：' + (e?.message || e), 'err', 4200);
+    const m = e?.message || String(e);
+    if (el) { appendLog(el, `失败：${m}`); setProgress(el, 100, '失败'); }
+    toast('安装失败：' + m, 'err', 4200);
   }
 }
+
+function appendLogSafe(el, msg) { if (el) appendLog(el, msg); }
 
 async function uninstallDriver(id) {
   const base = baseDir();
   if (!base) return;
-  if (!confirm(`确认卸载驱动 ${id}？将删除目录 ${base}/${id}`)) return;
+  if (!confirm(`确认卸载驱动 ${id}？\n将删除目录：${base}/${id}`)) return;
   try {
     await invoke('driver_uninstall', { installDir: `${base}/${id}` });
     toast('已卸载', 'ok');
@@ -671,7 +854,14 @@ if ($('btn-driver-scan')) $('btn-driver-scan').onclick = refreshInstalled;
 if ($('driver-search')) $('driver-search').oninput = renderDrivers;
 if ($('driver-filter')) $('driver-filter').onchange = renderDrivers;
 
+// 恢复上次选择的安装目录
+const savedBase = localStorage.getItem('driver-base-dir');
+if (savedBase && $('driver-base-dir')) {
+  $('driver-base-dir').value = savedBase;
+}
+
 // 首次进入驱动页时加载
 document.querySelector('[data-view="drivers"]')?.addEventListener('click', () => {
   if (!allDrivers.length) loadDriverIndex();
+  else refreshInstalled();
 });
